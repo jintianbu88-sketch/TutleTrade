@@ -1,6 +1,5 @@
 """Read-only comparison against independent ledger equations and journal replay."""
 from collections import Counter
-from datetime import date
 from decimal import Decimal
 
 from sqlalchemy import select, text
@@ -17,7 +16,7 @@ from .risk import ZERO
 D = Decimal
 
 
-def reconcile(engine):
+def reconcile(engine,*,include_history=True):
     checks = []
 
     def compare(name, expected, actual, reference=None):
@@ -77,7 +76,8 @@ def reconcile(engine):
                 compare("权益恒等式",book.cash+market_value+sum((t.receivable for t in book.trades.values()),ZERO),D(account.equity))
             else:
                 checks.append({"check":"权益恒等式","status":"BLOCKED","reference":"账户估值或账本完整性未确认"})
-            for snapshot in db.scalars(select(DailySnapshot).where(DailySnapshot.complete.is_(True))):
+            historical = db.scalars(select(DailySnapshot).where(DailySnapshot.complete.is_(True))) if include_history else ()
+            for snapshot in historical:
                 cutoff=date_time(snapshot.day)
                 daily=replay(db,cutoff)
                 compare("日快照现金",daily.cash,D(snapshot.data["cash"]),snapshot.day)

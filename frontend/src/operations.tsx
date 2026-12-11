@@ -24,7 +24,7 @@ export function AccountPicker() {
 }
 
 type DiagnosticsData = { app_version:string;db_version:string;mode:AccountMode;provider:string;
-  provider_status:string;last_cache_refresh:string|null;last_snapshot:string|null;data_complete:boolean|null;
+  provider_status:string;last_cache_refresh:string|null;latest_quote_day:string|null;last_snapshot:string|null;data_complete:boolean|null;
   last_backup:string|null;unresolved_risk_events:number;reconciliation:{status:string;differences:number};
   daily_job:{day:string;status:string;completed_at:string|null}|null }
 type Backup = { id:string;created_at:string;digest:string;revision:string }
@@ -63,7 +63,7 @@ export function Diagnostics() {
           <div><dt>账户模式</dt><dd>{data.mode} · {names[data.mode]}</dd></div>
           <div><dt>行情 Provider</dt><dd>{data.provider} · {data.provider_status==='CACHE_PRESENT'?'有缓存记录':'待核验'}</dd></div>
           <div><dt>最近行情缓存</dt><dd>{time(data.last_cache_refresh)}</dd></div>
-          <div><dt>最近估值日</dt><dd>{data.last_snapshot??'—'}</dd></div>
+          <div><dt>最近行情日 / 最近估值日</dt><dd>{data.latest_quote_day??'—'} / {data.last_snapshot??'—'}</dd></div>
           <div><dt>每日任务</dt><dd>{data.daily_job ? data.daily_job.day+' · '+data.daily_job.status : '尚无任务记录'}</dd></div>
           <div><dt>数据完整性</dt><dd>{data.data_complete==null?'无收盘快照':data.data_complete?'已完成':'待核对'}</dd></div>
           <div><dt>未处理风险事件</dt><dd>{data.unresolved_risk_events}</dd></div>

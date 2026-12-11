@@ -1,12 +1,12 @@
 from datetime import date, timedelta
-from pathlib import Path
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import Field
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
+from sqlalchemy.schema import CreateTable
 
 from . import account_scope as scope
 from . import backup, planning_store as store, replay
@@ -37,7 +37,8 @@ def replay_database(default):
     if path.is_symlink():
         raise ValueError("回放数据库路径无效")
     engine=scope.file_engine(str(path))
-    ReplaySession.__table__.create(engine,checkfirst=True)
+    with engine.begin() as conn:
+        conn.execute(CreateTable(ReplaySession.__table__,if_not_exists=True))
     return engine
 
 
@@ -86,15 +87,18 @@ def router(get_default,get_engine,get_market):
             job={"day":status.day,"status":status.status,"started_at":status.started_at,
                  "completed_at":status.completed_at,"details":status.details} if status else None
             last=db.scalar(select(DailySnapshot).order_by(DailySnapshot.day.desc()).limit(1))
-            cache=db.scalar(select(func.max(MarketCache.fetched_at)))
+            provider=settings().market_provider
+            provider_cache=MarketCache.key.startswith(f'["{provider}",')
+            cache=db.scalar(select(func.max(MarketCache.fetched_at)).where(provider_cache))
+            latest_quote=db.scalar(select(func.max(func.json_extract(MarketCache.payload,"$.bars[#-1].day"))).where(provider_cache))
             last_backup=db.scalar(select(func.max(BackupRecord.created_at)))
             unresolved=db.scalar(select(func.count()).select_from(RiskEvent).where(RiskEvent.acknowledged_at.is_(None)))
         account=scope.account_info(engine,"selected")
-        proof=reconcile(engine)
+        proof=reconcile(engine,include_history=False)
         return store.wire({"app_version":backup.APPLICATION_VERSION,"db_version":revision,
                            "mode":account["mode"] if account else None,"provider":settings().market_provider,
                            "provider_status":"CACHE_PRESENT" if cache else "UNVERIFIED",
-                           "last_cache_refresh":cache,"last_snapshot":last.day if last else None,
+                           "last_cache_refresh":cache,"latest_quote_day":latest_quote,"last_snapshot":last.day if last else None,
                            "data_complete":last.complete if last else None,"daily_job":job,"unresolved_risk_events":unresolved,
                            "last_backup":last_backup,"reconciliation":{"status":proof["status"],"differences":proof["differences"]}})
 

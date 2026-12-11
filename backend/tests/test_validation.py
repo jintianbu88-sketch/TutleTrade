@@ -261,3 +261,82 @@ def test_internal_projected_risk_preserves_full_decimal_precision():
     precise="530.253333333333333333333334"
     row=Position.model_validate({"symbol":"600519","industry":"合成","capital":"4000","cost_risk":"0","open_risk":precise})
     assert str(row.open_risk)==precise
+
+
+def test_joint_stop_moving_gap_suspension_and_two_limit_down_days(case):
+    from app.planning_db import Instrument
+    from app.risk import Bar
+
+    client,engine,market,now,_=case
+    identities=[]
+    for symbol in ("600519","600036"):
+        fill=filled(client,"suspension:"+symbol,symbol=symbol)
+        identities.append(fill["trade_id"])
+        result=client.post(f"/api/positions/{fill['trade_id']}/stop",json={"method":"MANUAL","price":"19.2","reason":"合成移动止损"})
+        assert result.status_code==200,result.text
+    holiday=DAY+timedelta(days=3)
+    original=market.daily_bars
+    market.daily_bars=lambda *args: [bar for bar in original(*args) if bar.day!=holiday]
+    now[0]+=timedelta(days=3,hours=6)
+    assert client.post("/api/jobs/daily-sync").json()["status"]=="PARTIAL"
+    assert len(client.get("/api/risk/events",params={"kind":"MARKET_DATA_MISSING"}).json())==2
+    for phase,price in ((1,"18"),(2,"16.2")):
+        now[0]+=timedelta(days=1)
+        day=holiday+timedelta(days=phase)
+        market.overrides[day]=Bar(day,D(price),D(price),D(price),D(price),D(100))
+        with planning_store.write(engine,lambda:now[0]) as (db,_):
+            for symbol in ("600519","600036"):
+                db.get(Instrument,symbol).verified_day=day.isoformat()
+        assert client.post("/api/jobs/daily-sync").status_code==200
+    events=client.get("/api/risk/events",params={"kind":"EXIT_EXECUTION_BLOCKED"}).json()
+    assert len(events)==4 and all(event["detail"]["limit_down_locked"] for event in events)
+    assert {row["id"] for row in client.get("/api/positions").json()}==set(identities)
+    assert len(client.get("/api/executions").json())==2
+
+
+def test_simultaneous_add_plans_share_industry_headroom(case):
+    from tests.test_planning import profile
+
+    client,_,_,_,_=case
+    profile(client,industry_risk=D(".011"))
+    ids=[filled(client,"bank:"+symbol,symbol=symbol)["trade_id"] for symbol in ("000001","600036")]
+    with ThreadPoolExecutor(2) as pool:
+        results=list(pool.map(lambda identity:client.post(f"/api/positions/{identity}/add-plan",json={}),ids))
+    accepted=[row.json() for row in results if row.status_code==200 and row.json().get("plan_id")]
+    assert len(accepted)==1,[r.text for r in results]
+    risk=client.get("/api/risk/portfolio").json()
+    assert D(risk["industry_risk"]["银行"])<=D(risk["industry_limit"])
+
+
+def test_restore_open_position_daily_snapshot_and_audit_trail(tmp_path):
+    from datetime import date, datetime, UTC
+    from app.daily_book import synchronize
+    from app.lifecycle_store import record
+    from app.lifecycle_db import DailySnapshot, PositionLot
+    from app.market import Adjustment, BarSnapshot
+    from app.planning_db import Audit, RiskProfile
+    from app.risk import Bar
+
+    path=tmp_path/"full.sqlite"
+    initialize(path,"trend")
+    engine=create_engine(f"sqlite:///{path}")
+    day=date(2024,1,4)
+    now=datetime(2024,1,4,8,tzinfo=UTC)
+    stream={"2024-01-02","2024-01-03",day.isoformat()}
+    with planning_store.write(engine,lambda:now) as (db,_):
+        fact=Fill.model_validate(fill_payload("restore-asset",price="20",when=now-timedelta(hours=4)))
+        assert record(db,fact,now,stream)["status"]=="BOOKED"
+        snap=BarSnapshot(provider="synthetic-test",symbol="600519",adjustment=Adjustment.RAW,as_of=now,
+                         bars=[Bar(day,D(20),D(22),D(19),D(21),D(500000))])
+        assert synchronize(db,day.isoformat(),now,stream,{"600519":snap})["complete"]
+    manifest=make_backup(engine)
+    result=restore_backup(engine,manifest["id"])
+    restored=create_engine(f"sqlite:///{root(engine)/result['file']}")
+    with Session(engine) as original,Session(restored) as clone:
+        for model in (Account,Execution,TradeRecord,PositionLot,DailySnapshot,Audit,RiskProfile):
+            from sqlalchemy import inspect
+            def fingerprint(db):
+                return [tuple(getattr(row,col.key) for col in inspect(model).columns) for row in db.scalars(select(model))]
+            assert fingerprint(original)==fingerprint(clone)
+        assert D(clone.get(Account,1).cash)==58840 and D(clone.get(Account,1).equity)==63040
+    assert reconcile(restored)["differences"]==0
