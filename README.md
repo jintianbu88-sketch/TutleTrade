@@ -1,6 +1,6 @@
 # TutleTrade
 
-个人 A 股日线趋势交易研究系统。Phase 02 提供账户总览、行情与观察池、交易计划和风控设置，沿用 Phase 01 的 Decimal 风险引擎、FastAPI、SQLite 缓存与行情 Provider。真实行情在当前云环境等待网络放行复验。当前版本用于研究和开发验收。
+个人 A 股日线趋势交易研究系统。提供账户总览、行情与观察池、交易计划、成交与持仓账本，以及 Phase 04 研究中心。真实行情在当前云环境等待网络放行复验。当前版本用于研究和开发验收。
 
 ## 全新环境安装
 
@@ -121,3 +121,11 @@ PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm run test:e2e
 ```
 
 没有系统 Chromium 时，先执行 `npx playwright install chromium`，然后直接运行 `npm run test:e2e`。测试在 8766 启动独立的合成后端并自动升级临时 SQLite，在 5173 启动带合成标记的前端。请先关闭同端口的开发服务。E2E 无需外部行情。可设置 `TUTLE_SCREENSHOTS=/path/to/output` 保存关键页面截图。普通开发模式默认只绑定回环地址，当前未开放远程访问。
+
+## Phase 03 账本与 Phase 04 研究
+
+启动方式沿用两个本地终端，先在 `backend` 执行 `.venv/bin/alembic upgrade head`。`0003` 追加成交与账本，`0004` 持久化研究账户类别。原实验库默认 `simulation`；新建隔离数据库可在首次迁移时用 `TUTLE_RESEARCH_KIND=real|simulation|backtest|test` 指定类型。类型与库绑定，既有库应继续使用原类别。真实、回测和试验数据应分别使用不同数据库。
+
+成交从「成交录入」登记，待核对事实可通过更正入口重建；持仓和风险管理使用已入账流水。备份或恢复至新路径可执行 `.venv/bin/python -m scripts.backup_book 原数据库或备份 新文件路径`，工具核对完整性并拒绝覆盖已有文件。
+
+「研究中心」可筛选交易绩效、账户净值、R 分布、加仓与策略归因、执行质量和置信区间。研究中出现空数据或估值缺口时，检查日任务及风险事件。资金对账提供转账前核验权益及依据输入，缺失时净值链标记不可核验。研究报告支持 CSV、JSON 及打印 HTML。[统计口径](docs/STATISTICS_RULES.md) · [研究方法](docs/RESEARCH_METHODS.md)

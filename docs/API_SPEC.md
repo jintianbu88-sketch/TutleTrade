@@ -30,3 +30,14 @@
 | GET /api/audit | 最近 100 条关键操作审计 |
 
 Phase 01 路径继续有效。日期输入为 YYYY-MM-DD，金额、报价、比例用 Decimal 字符串。计划输入字段包括 symbol、entry、trade_day、risk_ratio、mode（fixed 或 turtle）、stop_multiple、add_interval、max_units、strategy、entry_reason、exit_rule、target。确认要求任一校验均未 BLOCK。被风控拦截的确认或编辑返回 HTTP 409 和 detail.calculation；修订冲突返回 409。计划不得通过 API 改为成交状态。
+
+## Phase 03 / 04
+
+- 成交 `POST/GET /api/executions`、`POST /api/executions/{id}/correct`。成交事实、待核对或入账状态、前后更正版本可追溯。
+- 持仓、交易、加仓、止损历史及复盘通过 `/api/positions`、`/api/trades` 及其子路径提供。加仓 `preview=true` 仅计算。
+- `/api/account/cash-flows` 区分独立流水、可取资金与应收。人工资金流可提供 `flow_class`、`equity_before`、`valuation_source`。后两者需一起提供。
+- `/api/account/snapshots`、`/api/jobs/daily-sync`、`/api/risk/events` 和 `/api/corporate-actions` 提供日任务及待核对事项。
+- `GET /api/statistics/{metric}` 支持 summary、equity、drawdown、distribution、rolling、tail-contribution、attribution、pyramiding、execution-quality。drawdown 可指定 `annual`、`risk_free`；attribution 可指定 `dimension`。
+- `GET /api/research/sample-quality`、`GET /api/research/dataset`、`POST /api/research/bootstrap`。Bootstrap 可指定 iterations、seed、series、method、block。蒙特卡洛入口返回501。
+- `GET /api/reports/{weekly|monthly|cumulative}` 和 `GET /api/export`。export 支持 csv、json、html，report 支持 period 及 anchor，比对使用同一组条件。
+- 研究通用筛选包括 account_id、account_kind、start、end、strategy_version、risk_profile_version、industry、tag。账户类别不匹配返回404。每项研究响应携带 calculation_version、data_revision、as_of、sample_count、excluded_count、excluded_reasons、filter_conditions、metric_definition、data_completeness、warnings 和 data。
