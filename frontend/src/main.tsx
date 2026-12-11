@@ -1,30 +1,77 @@
-import { Alert, Card, ConfigProvider, Typography } from 'antd'
+import { Alert, ConfigProvider } from 'antd'
+import zhCN from 'antd/locale/zh_CN'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { createRoot } from 'react-dom/client'
+import { create } from 'zustand'
 import { checkHealth } from './api'
+import { Market } from './market'
+import { Overview } from './overview'
+import { Plans } from './plans'
+import { Settings } from './settings'
+import { Icon, Logo } from './ui'
 import 'antd/dist/reset.css'
+import './styles.css'
 
-const client = new QueryClient()
+const navigation = [
+  { id: 'overview', name: '账户总览' }, { id: 'market', name: '行情与观察池' },
+  { id: 'plans', name: '交易计划' }, { id: 'settings', name: '风控设置' },
+] as const
+
+type View = typeof navigation[number]['id']
+
+function readView(): View {
+  return navigation.find(item => location.hash === '#' + item.id)?.id ?? 'overview'
+}
+
+const useWorkspace = create<{ view: View; symbol: string; open: (view: View, symbol?: string) => void }>(set => ({
+  view: readView(), symbol: '',
+  open: (view, symbol = '') => {
+    if (location.hash !== '#' + view) history.pushState(null, '', '#' + view)
+    set({ view, symbol })
+  },
+}))
+
+window.addEventListener('popstate', () => useWorkspace.setState({ view: readView(), symbol: '' }))
+const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 15000 } } })
 
 function App() {
-  const health = useQuery({ queryKey: ['health'], queryFn: () => checkHealth(), retry: false })
-  return (
-    <main style={{ maxWidth: 760, margin: 'clamp(48px, 12vh, 120px) auto', padding: '0 24px' }}>
-      <Typography.Title>TutleTrade</Typography.Title>
-      <Typography.Paragraph type="secondary">A 股趋势交易研究 · Phase 01</Typography.Paragraph>
-      <Card title="开发环境">
-        <Alert
-          type={health.isError ? 'error' : health.isSuccess ? 'success' : 'info'}
-          title={health.error?.message ?? health.data ?? '正在检查后端'}
-          showIcon
-        />
-      </Card>
-    </main>
-  )
+  const { view, symbol, open } = useWorkspace()
+  const health = useQuery({ queryKey: ['health'], queryFn: () => checkHealth(), refetchInterval: 30000 })
+  const current = navigation.find(item => item.id === view)
+  return <div className="workspace">
+    <aside className="sidebar">
+      <a className="brand" href="#overview" onClick={event => { event.preventDefault(); open('overview') }}>
+        <Logo /><span><strong>TutleTrade</strong><small>A 股趋势研究</small></span>
+      </a>
+      <nav aria-label="工作区导航">
+        <p className="nav-label">工作区</p>
+        {navigation.map(item => <a href={'#' + item.id} key={item.id} aria-current={view === item.id ? 'page' : undefined}
+          onClick={event => { event.preventDefault(); open(item.id) }}><Icon name={item.id} />{item.name}</a>)}
+      </nav>
+      <div className="later"><p className="nav-label">后续模块</p>
+        <span><Icon name="book" />持仓管理 <small>待开发</small></span>
+        <span><Icon name="study" />统计研究 <small>待开发</small></span>
+      </div>
+      <div className="sidebar-footer"><span className="account-mark">研</span><span><strong>本地研究账户</strong><small>仅做多 · 日线</small></span></div>
+    </aside>
+    <div className="shell">
+      <div className="topbar"><div className="breadcrumb">工作区 <span>/</span> <strong>{current?.name}</strong></div>
+        <div className="topbar-status"><span className={'dot ' + (health.isSuccess ? 'connected' : health.isError ? 'offline' : '')} />
+          <span role="status">{health.data ?? (health.isError ? '后端连接失败' : '正在连接')}</span></div></div>
+      <main>
+        {import.meta.env.MODE === 'synthetic' && <Alert className="test-banner" showIcon type="warning" title="合成测试环境 · 行情与交易计划仅供验收" />}
+        {view === 'overview' && <Overview go={open} />}
+        {view === 'market' && <Market onPlan={code => open('plans', code)} />}
+        {view === 'plans' && <Plans key={symbol} initialSymbol={symbol} />}
+        {view === 'settings' && <Settings />}
+      </main>
+    </div>
+  </div>
 }
 
 createRoot(document.getElementById('root')!).render(
-  <ConfigProvider theme={{ token: { colorPrimary: '#176654' } }}>
+  <ConfigProvider locale={zhCN} button={{ autoInsertSpace: false }} theme={{ token: { colorPrimary: '#1658d4', borderRadius: 7, fontSize: 13,
+    colorText: '#17283e', fontFamily: 'Inter, system-ui, "PingFang SC", "Microsoft YaHei", sans-serif' } }}>
     <QueryClientProvider client={client}><App /></QueryClientProvider>
   </ConfigProvider>,
 )
