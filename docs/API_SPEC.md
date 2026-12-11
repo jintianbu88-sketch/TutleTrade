@@ -45,3 +45,7 @@ Phase 01 路径继续有效。日期输入为 YYYY-MM-DD，金额、报价、比
 ## Phase 05 运维入口
 
 常规 HTTP 路径通过可选 `X-Tutle-Account` 选择物理账户，未提供时为当前部署默认账本。账户清单 `GET /api/accounts`，创建 `POST /api/accounts/paper`。回放入口 `/api/replays`，下含 `/{id}/bars/{symbol}`、`orders`、`orders/{order_id}/cancel`、`control`、`export`。control 接收目前 revision 与动作。运维使用 `/api/diagnostics` 及 `reconciliation`、`jobs`、`backups`、`backups/{id}/restore`、`export`。恢复结果永远指向新文件，诊断导出仅包含运行状态和汇总数量。
+
+## Phase 06 候选交付
+
+生产由 FastAPI 同源提供静态页及 API，默认 127.0.0.1:8000。网页写请求受本地和来源校验，健康及诊断加入候选环境元数据。

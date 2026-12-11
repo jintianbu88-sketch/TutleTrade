@@ -1,8 +1,21 @@
 # TutleTrade
 
-个人 A 股日线趋势交易研究系统。提供账户总览、行情与观察池、交易计划、成交与持仓账本，以及 Phase 04 研究中心。真实行情在当前云环境等待网络放行复验。当前版本用于研究和开发验收。
+个人 A 股日线趋势交易研究系统。提供账户总览、行情与观察池、交易计划、成交与持仓账本，以及 Phase 04 研究中心。默认进入 PAPER 模拟账本。腾讯沪深主板日线和新浪交易日历已进行真实接口抽验。
 
-## 全新环境安装
+## macOS 快速安装
+
+准备 Python 3.12、Node.js 24 LTS、npm 和 Git。安装及兼容性详见 [macOS 安装指南](docs/MACOS_INSTALLATION_GUIDE.md)。
+
+```bash
+git clone --branch release/v1.0.0-rc.1 https://github.com/jintianbu88-sketch/TutleTrade.git
+cd TutleTrade
+./scripts/setup.sh
+./scripts/start.sh
+```
+
+访问 <http://127.0.0.1:8000>。运行 `./scripts/stop.sh` 停止，也可双击三个 `.command` 文件。个人数据默认存于 `~/Library/Application Support/TutleTrade/`。首次使用详见 [用户手册](docs/USER_GUIDE.md)，交付状态详见 [最终验收报告](docs/FINAL_ACCEPTANCE_REPORT.md)。
+
+## 开发环境安装
 
 需要 Python 3.12 与 Node.js 22.12+（本次使用 24）。在仓库根目录执行：
 
