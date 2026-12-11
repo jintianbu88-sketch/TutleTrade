@@ -6,3 +6,9 @@
 - 合成 Provider 验证复权口径分键、缓存失效、上游失败和异常行情拦截。真实验证独立执行，检查已安装版本签名，分别请求不复权、前复权、后复权和日历，记录真实响应或具体错误。
 - 验证迁移、健康检查、计划 API 和前端页面。真实行情联通及交易规则未验证完整前，不标记为实盘可用。
 - 后续验证 T+1、涨跌停、停牌、跳空穿透、ST/退市、公司行为、新计划拦截及违规真实成交的如实记录。
+
+## Phase 01 实际验证
+
+- AKShare 1.20.76 已安装并检查签名。日线使用 `stock_zh_a_hist_em(symbol, period, start_date, end_date, adjust)`，`adjust` 分别为 `""`、`qfq`、`hfq`。日历使用 `calendar_trade_date_hist_sina()`。
+- 云端对 `push2his.eastmoney.com` 三种日线请求及 `finance.sina.com.cn` 日历请求均返回 `ProxyError: Tunnel connection failed: 403 Forbidden`。真实探测退出码为 1。未取得真实行情、复权对照或交易日历样本。对实际 FastAPI 行情及日历路径请求得到 HTTP 502。
+- 复验需要在运行网络策略中允许上述两个 HTTPS 主机，再运行 `python -m scripts.check_market`。本地单元测试的行情数据均为合成数据。
