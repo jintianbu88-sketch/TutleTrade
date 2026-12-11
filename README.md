@@ -1,6 +1,6 @@
 # TutleTrade
 
-个人 A 股日线趋势交易研究系统。Phase 01 提供开发页面、独立 Decimal 风险引擎、FastAPI 接口、AKShare 接入和 SQLite 缓存。真实行情在当前云环境等待网络放行复验。当前版本用于研究和开发验收。
+个人 A 股日线趋势交易研究系统。Phase 02 提供账户总览、行情与观察池、交易计划和风控设置，沿用 Phase 01 的 Decimal 风险引擎、FastAPI、SQLite 缓存与行情 Provider。真实行情在当前云环境等待网络放行复验。当前版本用于研究和开发验收。
 
 ## 全新环境安装
 
@@ -63,7 +63,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Playwright 测试需要已启动的后端，也可指定系统 Chromium，例如 `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm run test:e2e`。
+Playwright 自动启动独立的合成后端，也可指定系统 Chromium，例如 `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm run test:e2e`。
 
 ## 规格
 
@@ -80,3 +80,44 @@ curl -fsS 'http://127.0.0.1:8765/api/market/calendar?provider=hithink'
 ```
 
 同花顺交易日历覆盖上海时区过去一年至当天。响应标注数据源，两家供应商的缓存分别存储。[同花顺 Financial API](https://github.com/Hithink-Tech-Org/Financial-API)
+
+## Phase 02 工作台
+
+完成安装及升级后，从仓库根目录分别启动两个终端：
+
+```bash
+cd backend
+.venv/bin/alembic upgrade head
+.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8765
+```
+
+```bash
+cd frontend
+npm run dev -- --host 127.0.0.1
+```
+
+在本机浏览器进入 `http://127.0.0.1:5173`。在「行情与观察池」搜索并选中证券，编辑关注原因、条件、标签和备注。在「交易计划」填写入场参数、计算头寸、保存草稿，然后确认计划。确认前由后端重新取行情并校验可用预算，只有状态变为「已校验」才有预占。取消、过期和启用新风险配置会释放相应预占。计划操作不会生成真实成交，也不会扣减实验账户现金。
+
+默认账户首次访问时初始化为 60,000 元，初始入金只记录一次。实验账户以外的真实成交和持仓生命周期留待 Phase 03。可用余额按现金减冻结资金及计划预占计算。
+
+### 证券参考数据
+
+内置名称索引只含一小组沪深代码。其它证券可按六位代码查询，或导入来源可靠的本地参考资料扩充名称索引。确认计划需要证券在指定交易日的正常交易状态、行业、主板资格和公司行为证据。当前通过本地操作员复核导入这些字段，行情 K 线自身不提供核验依据。请用交易所或可信供应商资料核验后形成 JSON 数组，并在 `backend` 下执行：
+
+```bash
+.venv/bin/python -m scripts.import_instruments /path/to/verified-instruments.json
+```
+
+每条记录字段为 `symbol`、`name`、`exchange`（SH/SZ）、`board`（当前启用 MAIN）、`industry`（允许空但阻止确认）、`status`（TRADING、SUSPENDED、ST、DELISTING 或 UNKNOWN）、`actions_clear`、`verified_day`（北京时间交易日 YYYY-MM-DD）、`source`（可核查出处）。参考资料修改会释放相关有效预占并要求重新校验。若同花顺或 AKShare 无法提供有效行情或日历，草稿仍可保存，但不可确认。
+
+### Phase 02 验收
+
+后端在 `backend` 执行 `.venv/bin/python -m pytest -q` 和 `.venv/bin/alembic check`。前端在 `frontend` 执行：
+
+```bash
+npm test
+npm run build
+PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm run test:e2e
+```
+
+没有系统 Chromium 时，先执行 `npx playwright install chromium`，然后直接运行 `npm run test:e2e`。测试在 8766 启动独立的合成后端并自动升级临时 SQLite，在 5173 启动带合成标记的前端。请先关闭同端口的开发服务。E2E 无需外部行情。可设置 `TUTLE_SCREENSHOTS=/path/to/output` 保存关键页面截图。普通开发模式默认只绑定回环地址，当前未开放远程访问。
