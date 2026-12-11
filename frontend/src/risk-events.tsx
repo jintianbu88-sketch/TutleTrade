@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Alert, Button, Form, Input, InputNumber, Select, Switch } from 'antd'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { request, send } from './api'
+import { refreshResearch, request, send } from './api'
 import { money, time } from './format'
 import { shanghaiInput } from './lifecycle-format'
 import type { CorporateAction, RiskEvent, Trade } from './lifecycle-types'
@@ -23,6 +23,7 @@ export function CashBook() {
   const adjust = useMutation({ mutationFn: (values: { amount: string; reason: string; equity_before?: string; valuation_source?: string; flow_class?: 'EXTERNAL' | 'RECONCILIATION' }) =>
     send('/account/cash-flows', 'POST', { ...values, request_key: crypto.randomUUID() }), onSuccess: () => {
     form.resetFields()
+    refreshResearch(client)
     for (const key of ['cash-flows', 'account', 'ledger', 'portfolio']) void client.invalidateQueries({ queryKey: [key] })
   } })
   return <div className="overview-grid">
@@ -106,6 +107,7 @@ export function RiskEvents() {
     onSuccess: () => void client.invalidateQueries({ queryKey: ['events'] }) })
   const sync = useMutation({ mutationFn: () => send<{ day: string; complete: boolean; status: string }>('/jobs/daily-sync?day=' + encodeURIComponent(day), 'POST'),
     onSuccess: () => {
+      refreshResearch(client)
       for (const key of ['events', 'actions', 'positions', 'position', 'trades', 'account', 'cash-flows', 'account-snapshots']) {
         void client.invalidateQueries({ queryKey: [key] })
       }

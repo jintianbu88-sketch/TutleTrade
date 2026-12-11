@@ -1,6 +1,5 @@
 from collections import defaultdict
 from datetime import datetime
-from decimal import Decimal
 
 from .core import D, ZERO, average, dec, summary
 
@@ -83,6 +82,9 @@ def execution_quality(executions, events, trades):
                 mean_initial_risk_deviation=average(risks), evaluated=evaluable, unevaluated=len(booked)-evaluable,
                 compliance_rate=D(compliant)/evaluable if evaluable else None, violation_fills=dict(violations),
                 over_risk_events=sum(e["kind"]=="ACTUAL_RISK_EXCEEDED" for e in events),
+                over_risk_fills=len({e["detail"].get("execution_id") or str(e.get("key","")).split(":")[1]
+                                     for e in events if e["kind"]=="ACTUAL_RISK_EXCEEDED"
+                                     and (e["detail"].get("execution_id") or str(e.get("key","")).startswith("fill:"))}),
                 market_events={kind:sum(e["kind"]==kind for e in events) for kind in MARKET_LIMITS},
                 t_plus_one_events=sum(bool(e["detail"].get("t_plus_one_blocked")) for e in events if e["kind"]=="EXIT_EXECUTION_BLOCKED"),
                 limit_down_events=sum(bool(e["detail"].get("limit_down_locked")) for e in events if e["kind"]=="EXIT_EXECUTION_BLOCKED"),

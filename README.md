@@ -129,3 +129,5 @@ PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm run test:e2e
 成交从「成交录入」登记，待核对事实可通过更正入口重建；持仓和风险管理使用已入账流水。备份或恢复至新路径可执行 `.venv/bin/python -m scripts.backup_book 原数据库或备份 新文件路径`，工具核对完整性并拒绝覆盖已有文件。
 
 「研究中心」可筛选交易绩效、账户净值、R 分布、加仓与策略归因、执行质量和置信区间。研究中出现空数据或估值缺口时，检查日任务及风险事件。资金对账提供转账前核验权益及依据输入，缺失时净值链标记不可核验。研究报告支持 CSV、JSON 及打印 HTML。[统计口径](docs/STATISTICS_RULES.md) · [研究方法](docs/RESEARCH_METHODS.md)
+
+行情设置新增 `MARKET_PROVIDER=akshare_tencent`，显式使用 AKShare 腾讯日线与新浪交易日历。东方财富仍为默认源。行情页可在下拉框切换；计划、持仓及任务使用后端默认配置。真实独立读探测可执行 `.venv/bin/python -m scripts.check_market --provider akshare_tencent --symbol 600519`。

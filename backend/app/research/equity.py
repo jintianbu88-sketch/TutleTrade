@@ -5,6 +5,21 @@ from statistics import stdev
 from .core import D, ONE, ZERO, average, dec, ratio
 
 
+def unitize_flow(shares, flow):
+    before = dec(flow.get("equity_before"))
+    if flow.get("flow_class") == "RECONCILIATION":
+        return {**flow, "equity_after": None, "nav_before": None, "nav_after": None,
+                "shares_before": shares, "shares_after": None, "status": "unresolved_book_reconciliation"}
+    delta = dec(flow["amount"])
+    nav = before / shares if before and shares else None
+    after = before + delta if before is not None else None
+    adjusted = shares + delta / nav if nav and after is not None and after > 0 else None
+    return {**flow, "equity_before": before, "equity_after": after, "nav_before": nav,
+            "nav_after": nav if adjusted else None, "shares_before": shares, "shares_after": adjusted,
+            "status": "verified" if adjusted else "pre_flow_valuation_missing_or_invalid"}
+
+
+
 def equity_curve(snapshots, flows, opening):
     shares = opening if opening and opening > 0 else None
     running_external = ZERO
@@ -19,22 +34,13 @@ def equity_curve(snapshots, flows, opening):
         data = item["data"]
         while index < len(pending) and pending[index]["day"] <= day:
             flow = pending[index]
-            delta, before = dec(flow["amount"]), dec(flow.get("equity_before"))
+            adjusted = unitize_flow(shares, flow)
+            shares = adjusted["shares_after"]
             if flow.get("flow_class") == "RECONCILIATION":
                 unresolved_reconciliation = True
-                shares = None
-                flow_history.append({**flow, "equity_after": None, "shares_after": None,
-                                     "status": "unresolved_book_reconciliation"})
-                index += 1
-                continue
-            before_shares = shares
-            nav_at_flow = before / shares if before and shares else None
-            after = before + delta if before is not None else None
-            shares = shares + delta / nav_at_flow if nav_at_flow and after is not None and after > 0 else None
-            running_external += delta
-            flow_history.append({**flow, "equity_before": before, "equity_after": after, "nav_before": nav_at_flow,
-                                 "nav_after": nav_at_flow if shares else None, "shares_before": before_shares,
-                                 "shares_after": shares, "status": "verified" if shares else "pre_flow_valuation_missing_or_invalid"})
+            else:
+                running_external += dec(flow["amount"])
+            flow_history.append(adjusted)
             index += 1
         equity = dec(data.get("equity")) if item["complete"] and not data.get("invalidated_by_correction") else None
         nav = equity / shares if equity and equity > 0 and shares else None

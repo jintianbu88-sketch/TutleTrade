@@ -141,3 +141,21 @@ def test_market_error_and_invalid_symbol_http_status(setup_market):
             assert client.get("/api/market/calendar").status_code == 502
     finally:
         app.dependency_overrides.pop(market_service)
+
+
+@pytest.mark.parametrize(("symbol","upstream_symbol","mode"), [
+    ("600519","sh600519",Adjustment.RAW), ("000001","sz000001",Adjustment.QFQ),
+    ("600519","sh600519",Adjustment.HFQ),
+])
+def test_tencent_preserves_exchange_modes_and_share_volume(monkeypatch,symbol,upstream_symbol,mode):
+    from app.market import AKShareTencentProvider
+
+    def fake(symbol,start_date,end_date,adjust):
+        assert (symbol,start_date,end_date,adjust)==(
+            upstream_symbol,"20240102","20240102","" if mode==Adjustment.RAW else mode.value,
+        )
+        return pd.DataFrame([{"date":date(2024,1,2),"open":10,"high":11,"low":9,"close":"10.005","volume":3400}])
+
+    monkeypatch.setattr(akshare,"stock_zh_a_hist_tx",fake)
+    bar=AKShareTencentProvider().daily_bars(symbol,date(2024,1,2),date(2024,1,2),mode)[0]
+    assert bar.close==Decimal("10.005") and bar.volume==Decimal(3400)

@@ -1,5 +1,5 @@
 import csv
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from html import escape
 import io
@@ -95,11 +95,14 @@ def router(get_engine):
 
     def dataset(rs,all_trades,executions,events,curve):
         output=[]
+        ranges=[(t["id"], datetime.fromisoformat(t["opened_at"]),
+                 datetime.fromisoformat(t["closed_at"]) if t.get("closed_at") else None) for t in all_trades]
         for trade,r in rs:
             attrs=trade["attributes"]
             risk=core.excursions(trade,r)
-            overlap=[item["id"] for item in all_trades if item["id"]!=trade["id"]
-                     and item["opened_at"]<trade["closed_at"] and (not item.get("closed_at") or item["closed_at"]>trade["opened_at"])]
+            entry, exit_at = datetime.fromisoformat(trade["opened_at"]), datetime.fromisoformat(trade["closed_at"])
+            overlap=[identity for identity, start_at, stop_at in ranges if identity!=trade["id"]
+                     and start_at<exit_at and (stop_at is None or stop_at>entry)]
             quality=attribution.execution_quality([e for e in executions if e["trade_id"]==trade["id"]],
                                                   [e for e in events if e["trade_id"]==trade["id"]],[trade])
             first=trade.get("first_plan") or {}
@@ -157,7 +160,14 @@ def router(get_engine):
             case "attribution":
                 measures=attribution.group_stats(accepted,rs,dimension)
                 conditions["dimension"]=dimension
-            case "pyramiding": measures=attribution.unit_attribution(accepted)|{"groups":attribution.group_stats(accepted,rs,"add_count")["groups"]}
+            case "pyramiding":
+                measures=attribution.unit_attribution(accepted)|{
+                    "groups":attribution.group_stats(accepted,rs,"add_count")["groups"],"group_trade_count":len(accepted)}
+                total=len(measures["trades"])
+                missing=len(measures["unreconciled_unit_trade_ids"])
+                if missing:
+                    reasons["Unit 归因无法与交易净盈亏核对"]+=missing
+                    warnings.append("加仓次数分组保留金额可核对的交易；Unit 金额只展示守恒的子集")
             case "execution-quality":
                 measures=attribution.execution_quality(executions,events,trades)
                 total=len(measures["rows"])

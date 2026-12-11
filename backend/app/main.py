@@ -18,7 +18,7 @@ from .config import ProviderName, settings
 from .db import MarketCache, engine
 from .hithink import HithinkProvider
 from .lifecycle_api import router as lifecycle_router, run_daily
-from .market import SHANGHAI, Adjustment, AKShareProvider, BarSnapshot, CalendarSnapshot, MarketError, MarketService
+from .market import SHANGHAI, Adjustment, AKShareProvider, AKShareTencentProvider, BarSnapshot, CalendarSnapshot, MarketError, MarketService
 from .planning_api import router as planning_router
 from .research.api import router as research_router
 from .risk import Exposure, FeeConfig, RiskConfig, SizeResult, size_position
@@ -55,8 +55,11 @@ async def guard_local_browser_writes(request: Request, call_next):
 def market_connection(provider, *, optional=False):
     config = settings()
     with Session(engine) as session:
-        if (provider or config.market_provider) == "akshare":
+        selected = provider or config.market_provider
+        if selected == "akshare":
             yield MarketService(AKShareProvider(), session, config.market_cache_seconds)
+        elif selected == "akshare_tencent":
+            yield MarketService(AKShareTencentProvider(), session, config.market_cache_seconds)
         else:
             key = config.hithink_finance_api_key
             if key is None or not key.get_secret_value().strip():

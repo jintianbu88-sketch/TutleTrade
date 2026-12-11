@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Alert, Button, Form, Input, InputNumber, Select } from 'antd'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { request, send } from './api'
+import { refreshResearch, request, send } from './api'
 import { fixed, money, shares, time } from './format'
 import { eventLabels, executionLabels, shanghaiExecutionTime, shanghaiInput } from './lifecycle-format'
 import type { Execution, ExecutionInput } from './lifecycle-types'
@@ -44,6 +44,7 @@ export function Executions() {
       }) : send<Execution>('/executions', 'POST', fact)
     },
     onSuccess: () => {
+      refreshResearch(client)
       requestKey.current = crypto.randomUUID()
       setEditing(undefined)
       form.resetFields()

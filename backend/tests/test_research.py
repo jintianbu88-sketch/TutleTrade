@@ -233,3 +233,16 @@ def test_reports_and_exports_use_identical_periods(tmp_path,monkeypatch):
     assert screen==report and report["sample_count"]==1
     html=client.get("/api/export",params={"metric":"report","format":"html","period":"weekly",**arguments})
     assert html.status_code==200 and "本期有 1 笔" in html.text
+
+
+def test_cash_unitization_is_persisted_with_evidence(case):
+    client, *_=case
+    request={"request_key":"share-evidence","amount":"10000","reason":"入金验收",
+             "equity_before":"60000","valuation_source":"合成到账和前权益证明"}
+    result=client.post("/api/account/cash-flows",json=request)
+    assert result.status_code==200
+    proof=result.json()["unitization"]
+    assert D(proof["nav_before"])==D(proof["nav_after"])==1 and D(proof["shares_after"])==70000
+    stored=client.get("/api/account/cash-flows").json()["items"][-1]
+    assert stored["detail"]["unitization"]==proof
+    assert client.post("/api/account/cash-flows",json=request).json()["unitization"]==proof

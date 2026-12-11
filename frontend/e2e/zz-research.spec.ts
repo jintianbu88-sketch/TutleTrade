@@ -54,6 +54,15 @@ test('closed synthetic execution flows through research, attribution and export'
   await expect(page.getByText('¥800.00',{exact:true})).toBeVisible()
   await capture(page,'01-research-summary')
 
+  for (const day of ['2026-12-09','2026-12-10']) {
+    const snapshot=await page.request.post('/api/jobs/daily-sync?day='+day)
+    expect(snapshot.status()).toBe(200)
+    expect((await snapshot.json()).complete).toBe(true)
+  }
+  await page.getByRole('tab',{name:'资金曲线'}).click()
+  await expect(page.getByRole('img',{name:'资金流调整后净值'})).toBeVisible()
+  await capture(page,'06-research-equity')
+
   await page.getByRole('tab',{name:'R 倍数'}).click()
   await expect(page.getByRole('img',{name:'R 倍数直方图'})).toBeVisible()
   await capture(page,'02-research-r-distribution')

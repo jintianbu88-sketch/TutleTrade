@@ -1,3 +1,5 @@
+import type { QueryClient } from '@tanstack/react-query'
+
 export class ApiError extends Error {
   constructor(message: string, readonly detail?: unknown) {
     super(message)
@@ -30,4 +32,9 @@ export async function checkHealth(fetcher: typeof fetch = fetch): Promise<string
   const result = await response.json()
   if (result.status !== 'ok') throw new Error('后端尚未就绪')
   return '后端已连接'
+}
+
+
+export function refreshResearch(client: QueryClient) {
+  void client.invalidateQueries({ predicate: query => String(query.queryKey[0]).startsWith('research') })
 }

@@ -7,7 +7,7 @@ import type { Instrument, Metrics, Snapshot, Watch } from './types'
 import { Empty, ErrorNote, Header, Icon, Loading, Panel } from './ui'
 
 const DailyChart = lazy(() => import('./chart'))
-export const sourceName: Record<string, string> = { akshare: 'AKShare', hithink: '同花顺', 'synthetic-test': '合成测试行情' }
+export const sourceName: Record<string, string> = { akshare: 'AKShare · 东方财富', akshare_tencent: 'AKShare · 腾讯', hithink: '同花顺', 'synthetic-test': '合成测试行情' }
 export const tradeStatus: Record<string, string> = { TRADING: '正常交易', SUSPENDED: '停牌', ST: 'ST 风险', DELISTING: '退市风险', UNKNOWN: '待核验' }
 const adjustmentName: Record<string, string> = { raw: '不复权', qfq: '前复权', hfq: '后复权' }
 
@@ -61,7 +61,7 @@ export function Market({ onPlan }: { onPlan: (symbol: string) => void }) {
       </div>}>
         {selected ? <>
           <div className="market-controls">
-            <Select aria-label="行情源" value={provider} onChange={setProvider} options={[{ value: '', label: '默认行情源' }, { value: 'akshare', label: 'AKShare' }, { value: 'hithink', label: '同花顺' }]} />
+            <Select aria-label="行情源" value={provider} onChange={setProvider} options={[{ value: '', label: '默认行情源' }, { value: 'akshare', label: 'AKShare · 东方财富' }, { value: 'akshare_tencent', label: 'AKShare · 腾讯' }, { value: 'hithink', label: '同花顺' }]} />
             <Select aria-label="复权方式" value={adjustment} onChange={setAdjustment}
               options={Object.entries(adjustmentName).map(([value, label]) => ({ value, label }))} />
             <span className="chip">{selected.exchange} · {selected.board === 'MAIN' ? '主板' : '板块待核验'}</span>

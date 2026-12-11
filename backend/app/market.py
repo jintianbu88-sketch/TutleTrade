@@ -64,6 +64,26 @@ class AKShareProvider:
         return [date.fromisoformat(str(value)) for value in ak.calendar_trade_date_hist_sina()["trade_date"]]
 
 
+class AKShareTencentProvider(AKShareProvider):
+    """Explicit Tencent quote selection with the same verified Sina calendar."""
+    name = "akshare_tencent"
+
+    def daily_bars(self, symbol: str, start: date, end: date, adjustment: Adjustment) -> list[Bar]:
+        import akshare as ak
+
+        prefix = "sh" if symbol.startswith("6") else "sz"
+        frame = ak.stock_zh_a_hist_tx(
+            symbol=prefix + symbol, start_date=start.strftime("%Y%m%d"), end_date=end.strftime("%Y%m%d"),
+            adjust="" if adjustment == Adjustment.RAW else adjustment.value,
+        )
+        return [
+            Bar(day=date.fromisoformat(str(row["date"])), open=Decimal(str(row["open"])),
+                high=Decimal(str(row["high"])), low=Decimal(str(row["low"])), close=Decimal(str(row["close"])),
+                volume=Decimal(str(row["volume"])))
+            for row in frame.to_dict("records")
+        ]
+
+
 class BarSnapshot(BaseModel):
     provider: str
     symbol: str

@@ -74,7 +74,7 @@ def read(db, account_id=1):
     execs = [{"id":row.id,"trade_id":row.trade_id,"status":row.status,"recorded_at":row.recorded_at,
               **row.fact,**row.result} for row in db.scalars(select(Execution).order_by(Execution.id))]
     actions = list(db.scalars(select(CorporateAction).order_by(CorporateAction.id)))
-    events = [{"id":row.id,"kind":row.kind,"trade_id":row.trade_id,"detail":row.detail,"recorded_at":row.recorded_at}
+    events = [{"id":row.id,"key":row.key,"kind":row.kind,"trade_id":row.trade_id,"detail":row.detail,"recorded_at":row.recorded_at}
               for row in db.scalars(select(RiskEvent).order_by(RiskEvent.id))]
     opening_entries = list(db.scalars(select(CashEntry).where(CashEntry.account_id==account_id).order_by(CashEntry.id)))
     opening = sum((dec(row.amount) for row in opening_entries),ZERO) if opening_entries else None

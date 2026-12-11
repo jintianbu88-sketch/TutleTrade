@@ -5,7 +5,7 @@ from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-ProviderName = Literal["akshare", "hithink"]
+ProviderName = Literal["akshare", "akshare_tencent", "hithink"]
 
 
 class Settings(BaseSettings):

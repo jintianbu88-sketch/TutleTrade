@@ -404,7 +404,7 @@ def record(db, fact, now, calendar, *, original=None, correction_reason=None):
     for violation in result["violations"]:
         risk_event(db, f"fill:{row.id}:{violation}", violation, row.result, now, row.trade_id)
     if result["risk_deviation"] and result["risk_deviation"] > ZERO:
-        risk_event(db, f"fill:{row.id}:risk-deviation", "ACTUAL_RISK_EXCEEDED", row.result, now, row.trade_id)
+        risk_event(db, f"fill:{row.id}:risk-deviation", "ACTUAL_RISK_EXCEEDED", {"execution_id": row.id, **row.result}, now, row.trade_id)
     trade = book.trades[row.trade_id]
     if fact.side == "BUY":
         profile = Profile.model_validate(store.profile_row(db).parameters)
@@ -423,7 +423,7 @@ def record(db, fact, now, calendar, *, original=None, correction_reason=None):
                 cap_breaches.append("组合开放风险")
         if cap_breaches:
             risk_event(db, f"fill:{row.id}:limits", "ACTUAL_RISK_EXCEEDED",
-                       {"limits": cap_breaches, "valuation_basis": "成交价参考", **risk}, now, row.trade_id)
+                       {"execution_id": row.id, "limits": cap_breaches, "valuation_basis": "成交价参考", **risk}, now, row.trade_id)
     update_plan(db, book, fact, terms, now)
     if fact.plan_id and db.get(Plan, fact.plan_id).status in {"CANCELLED", "EXPIRED"}:
         # Late reporting still records the fill. An already terminated plan has no live remainder.

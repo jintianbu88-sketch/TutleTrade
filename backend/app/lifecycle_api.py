@@ -16,6 +16,7 @@ from .lifecycle_types import ActionInput, AddRequest, CashAdjustment, Correction
 from .market import MAIN_BOARD, SHANGHAI
 from .planning_db import Account, CashEntry, Plan, Reservation
 from .planning_types import Profile
+from .research.equity import unitize_flow
 from .risk import ZERO
 
 D = Decimal
@@ -287,10 +288,17 @@ def router(get_engine, get_market):
             book = book_store.replay(db)
             if request.amount < ZERO and -request.amount > store.ledger(db).available:
                 raise HTTPException(409, "人工划出金额超过可用资金")
+            shares = sum((D(row.amount) for row in db.scalars(select(CashEntry).where(CashEntry.account_id == 1))), ZERO)
+            for prior in db.scalars(select(BookEvent).where(BookEvent.kind == "CASH_ADJUST").order_by(BookEvent.id)):
+                shares = unitize_flow(shares, prior.data)["shares_after"]
+            evidence = unitize_flow(shares, data)
+            data["unitization"] = {key: evidence[key] for key in (
+                "equity_before", "equity_after", "nav_before", "nav_after", "shares_before", "shares_after", "status",
+            )}
             event = book_store.log(db, key, "CASH_ADJUST", data, now)
             store.audit(db, "CASH_ADJUST", "account", 1, {"event_id": event.id, **data}, now)
             book_store.sync(db, book_store.replay(db), now)
-            return data
+            return store.wire(data)
 
     @api.get("/account/snapshots")
     def daily_snapshots():
