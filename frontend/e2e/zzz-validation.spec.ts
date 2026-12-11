@@ -97,4 +97,7 @@ test('clocked replay blocks future bars and persists simulated orders across ref
   await page.setViewportSize({width:390,height:844})
   expect(await page.locator('body').evaluate(element=>element.scrollWidth)).toBeLessThanOrEqual(390)
   await screenshot(page,'04-replay-mobile')
+  await page.route('**/api/diagnostics', route => route.abort('internetdisconnected'))
+  await page.getByRole('link',{name:'系统诊断',exact:true}).click()
+  await expect(page.getByText('请求失败',{exact:true})).toBeVisible()
 })

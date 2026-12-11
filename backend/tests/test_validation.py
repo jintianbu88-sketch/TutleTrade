@@ -17,6 +17,7 @@ from app.lifecycle_types import Fill
 from app.planning_db import Account
 from app.reconciliation import reconcile
 from app.research import core, service
+from app.research.scope import ResearchScope
 from app.validation_db import AccountMode
 from scripts.init_phase05_fixture import FIXTURE, initialize
 from tests.planning_fixture import DAY, NOW, market_dependency
@@ -340,3 +341,40 @@ def test_restore_open_position_daily_snapshot_and_audit_trail(tmp_path):
             assert fingerprint(original)==fingerprint(clone)
         assert D(clone.get(Account,1).cash)==58840 and D(clone.get(Account,1).equity)==63040
     assert reconcile(restored)["differences"]==0
+
+
+def test_profile_update_racing_confirmation_never_leaves_old_reservation(case):
+    from tests.test_planning import draft, profile
+
+    client,engine,_,_,_=case
+    plan=draft(client)
+    with ThreadPoolExecutor(2) as workers:
+        validate=workers.submit(client.post,f"/api/plans/{plan['id']}/validate")
+        change=workers.submit(profile,client,first_risk=D(".001"))
+        assert validate.result().status_code in {200,409}
+        new_id=change.result()["id"]
+    saved=client.get(f"/api/plans/{plan['id']}").json()
+    assert saved["status"]=="DRAFT"
+    assert client.get("/api/risk/profiles").json()[0]["id"]==new_id
+    assert D(client.get("/api/account/summary").json()["reserved"])==0
+    assert reconcile(engine)["status"]=="PASS"
+
+
+def test_statistics_reads_committed_revision_during_execution_correction(case):
+    from tests.test_lifecycle import later
+
+    client,engine,_,now,_=case
+    with planning_store.write(engine,lambda:now[0]) as (db,_):
+        db.add(ResearchScope(account_id=1,kind="test"))
+    filled(client,"correction-buy")
+    at=later(case)
+    sell=filled(client,"correction-close",side="SELL",price="21",when=at)
+    correction={"replacement":fill_payload("correction-replacement",side="SELL",price="22",when=at),"reason":"核对收据"}
+    with ThreadPoolExecutor(2) as workers:
+        read=workers.submit(client.get,"/api/statistics/summary")
+        update=workers.submit(client.post,f"/api/executions/{sell['execution_id']}/correct",json=correction)
+    assert update.result().json()["status"]=="BOOKED"
+    observed=read.result().json()["data"]
+    assert observed["completed"]==1 and D(observed["net_pnl"]) in {D(200),D(400)}
+    assert D(client.get("/api/statistics/summary").json()["data"]["net_pnl"])==400
+    assert reconcile(engine)["status"]=="PASS"
