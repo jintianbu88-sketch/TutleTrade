@@ -20,6 +20,7 @@ from .hithink import HithinkProvider
 from .lifecycle_api import router as lifecycle_router, run_daily
 from .market import SHANGHAI, Adjustment, AKShareProvider, BarSnapshot, CalendarSnapshot, MarketError, MarketService
 from .planning_api import router as planning_router
+from .research.api import router as research_router
 from .risk import Exposure, FeeConfig, RiskConfig, SizeResult, size_position
 
 @asynccontextmanager
@@ -142,3 +143,5 @@ def size(request: SizeRequest) -> SizeResult:
 app.include_router(planning_router(lambda: engine, market_service))
 
 app.include_router(lifecycle_router(lambda: engine, lifecycle_market_service))
+
+app.include_router(research_router(lambda: engine))

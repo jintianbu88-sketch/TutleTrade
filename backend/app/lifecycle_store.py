@@ -80,7 +80,7 @@ def plan_terms(db, fact):
         stop=snapshot.get("stop"), n=snapshot.get("indicators", {}).get("atr"),
         risk=snapshot.get("risk"), risk_budget=snapshot.get("risk_budget"), buy_fee=snapshot.get("buy_fee"),
         profile_id=row.profile_id, profile=row.profile_snapshot, strategy=row.spec.get("strategy", ""),
-        strategy_version="turtle/v1", stop_multiple=row.spec.get("stop_multiple"),
+        tags=row.spec.get("tags", []), strategy_version="turtle/v1", stop_multiple=row.spec.get("stop_multiple"),
         add_interval=row.spec.get("add_interval"), max_units=row.spec.get("max_units"),
         trade_id=row.spec.get("lifecycle_trade_id"), market_snapshot=snapshot.get("indicators"),
         trade_day=row.spec.get("trade_day"), valid_snapshot=bool(snapshot.get("valid")),
@@ -353,6 +353,9 @@ def record(db, fact, now, calendar, *, original=None, correction_reason=None):
                 {"reason": correction_reason, "replaces": row.replaces_id, "fact": factual}, now)
     try:
         terms = plan_terms(db, fact)
+        prior_book = replay(db, factual["execution_time"])
+        if not prior_book.active:
+            terms["initial_equity"] = str(prior_book.cash + sum((item.receivable for item in prior_book.trades.values()), ZERO))
         if fact.execution_time > now:
             raise BookError("成交时间晚于当前时间")
         if original and original.fact.get("plan_id") != fact.plan_id:
@@ -366,6 +369,8 @@ def record(db, fact, now, calendar, *, original=None, correction_reason=None):
             terms = root.data["plan"]
         warnings = []
         security = store.instrument(db, fact.instrument_id)
+        terms.setdefault("entry_reference", {"industry": security.industry, "board": security.board,
+                                             "verified_day": security.verified_day})
         if security.board != "MAIN" or security.verified_day != day or security.status != "TRADING" or not security.actions_clear:
             warnings.append("TRADING_RULES_UNVERIFIED_OR_BLOCKED")
         if fact.side == "BUY" and fact.quantity % 100:
@@ -424,5 +429,6 @@ def record(db, fact, now, calendar, *, original=None, correction_reason=None):
         end_key = f"late-plan-end:{row.id}"
         log(db, end_key, "PLAN_END", {"plan_id": fact.plan_id, "effective_at": now}, now)
         book = replay(db)
-    sync(db, book, now, calendar=calendar, corrected_from=day if original else None)
+    original_day = datetime.fromisoformat(original.fact["execution_time"]).astimezone(SHANGHAI).date().isoformat() if original else None
+    sync(db, book, now, calendar=calendar, corrected_from=min(day, original_day) if original_day else None)
     return fill_view(row)

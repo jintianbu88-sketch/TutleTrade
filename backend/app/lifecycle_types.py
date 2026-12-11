@@ -52,6 +52,8 @@ class AddRequest(StrictModel):
 
 
 class CashAdjustment(StrictModel):
+    equity_before: Positive | None = None
+    valuation_source: str | None = Field(default=None, min_length=1, max_length=500)
     request_key: str = Field(min_length=1, max_length=150)
     amount: Decimal = Field(max_digits=20, decimal_places=8)
     reason: str = Field(min_length=1, max_length=500)

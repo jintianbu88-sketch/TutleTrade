@@ -56,6 +56,7 @@ class PlanSpec(StrictModel):
     add_interval: Positive | None = None
     max_units: Units | None = None
     strategy: Note = ""
+    tags: list[Annotated[str, Field(max_length=60)]] = Field(default_factory=list, max_length=20)
     entry_reason: Note = ""
     exit_rule: Note = ""
     target: Positive | None = None

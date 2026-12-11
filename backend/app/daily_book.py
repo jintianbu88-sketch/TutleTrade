@@ -74,8 +74,19 @@ def process_actions(db, day, calendar, now):
                 ex = data["ex_date"]
                 if data["kind"] == "DIVIDEND" and data.get("cash_amount") is not None and data.get("payment_date"):
                     if db.scalar(select(BookEvent.id).where(BookEvent.key == f"action:{action.id}:entitlement")) is None:
+                        held = {}
+                        for lot in entitlement.lots:
+                            if lot.remaining:
+                                held[str(lot.unit)] = held.get(str(lot.unit), 0) + lot.remaining
+                        total = D(data["cash_amount"])
+                        remaining = total
+                        allocation = {}
+                        for index, (unit, quantity) in enumerate(held.items()):
+                            portion = remaining if index == len(held)-1 else total * quantity / entitlement.quantity
+                            allocation[unit] = portion
+                            remaining -= portion
                         lifecycle.log(db, f"action:{action.id}:entitlement", "ACTION_ENTITLEMENT",
-                                      {**payload, "effective_at": date_time(ex, 9)}, now)
+                                      {**payload, "units": allocation, "effective_at": date_time(ex, 9)}, now)
                     if data["payment_date"] <= day:
                         lifecycle.log(db, f"action:{action.id}:payment", "ACTION_PAYMENT",
                                       {**payload, "effective_at": date_time(data["payment_date"], 0)}, now)
@@ -167,7 +178,17 @@ def synchronize(db, day, now, calendar, snapshots):
     complete = all(symbol in marks for symbol in book.active)
     receivables = sum((trade.receivable for trade in book.trades.values()), ZERO)
     equity = book.cash + receivables + sum((D(data.get("market_value") or 0) for data in snapshot_trades.values()), ZERO) if complete else None
+    realized = sum((t.gross_sell - t.realized_basis - (t.total_fees - sum((u.fees for u in t.units), ZERO))
+                    + t.company_cash + t.receivable for t in book.trades.values()), ZERO)
+    active = [item for item in snapshot_trades.values() if item["quantity"]]
+    def aggregate(field):
+        return sum((D(item[field]) for item in active), ZERO) if all(item.get(field) is not None for item in active) else None
+
     payload = wire({"day": day, "cash": book.cash, "receivables": receivables, "equity": equity,
+                    "previous_session": max((d for d in calendar if d < day), default=None),
+                    "realized_pnl": realized, "unrealized_pnl": aggregate("unrealized_pnl"),
+                    "capital": aggregate("remaining_basis"), "open_risk": aggregate("open_risk"),
+                    "cost_risk": aggregate("cost_risk"),
                     "positions": snapshot_trades, "status": "COMPLETE" if complete else "PARTIAL", "complete": complete})
     existing = db.get(DailySnapshot, day)
     if existing is None:

@@ -50,6 +50,12 @@ class Unit:
     fees: D = ZERO
     complete: bool = False
     stop_scale: D = D(1)
+    sale: D = ZERO
+    sell_fees: D = ZERO
+    company_cash: D = ZERO
+    max_capital: D = ZERO
+    first_day: str | None = None
+    last_exit_day: str | None = None
 
     @property
     def average(self):
@@ -79,6 +85,7 @@ class Trade:
     total_fees: D = ZERO
     company_cash: D = ZERO
     receivable: D = ZERO
+    receivables_by_action: dict = field(default_factory=dict)
     realized_basis: D = ZERO
     max_cash: D = ZERO
     max_cost_risk: D = ZERO
@@ -245,11 +252,13 @@ class Book:
             lot = Lot(root_id, execution_id, day, quantity, quantity, price, fees, price * quantity + fees,
                       unit.number, data.get("sellable_on"))
             trade.lots.append(lot)
+            unit.first_day = unit.first_day or day
             unit.quantity += quantity
             unit.gross += price * quantity
             unit.fees += fees
             unit.complete = unit.quantity >= unit.planned_quantity or unit.complete
             trade.gross_buy += price * quantity
+            unit.max_capital = max(unit.max_capital, sum((l.basis for l in trade.lots if l.unit == unit.number), ZERO))
             trade.max_cash = max(trade.max_cash, trade.remaining_basis)
             if unit.number == 1:
                 trade.update_initial_risk()
@@ -277,6 +286,7 @@ class Book:
                 violations.append("SELL_LOT_RULE")
             self.flow(root_id, trade.id, "SELL", price * quantity - fees, time, {"execution_id": execution_id})
             left = quantity
+            unallocated_fee = fees
             for lot in trade.lots:
                 if not left:
                     break
@@ -284,6 +294,12 @@ class Book:
                     continue
                 take = min(lot.remaining, left)
                 released = lot.basis if take == lot.remaining else lot.basis * take / lot.remaining
+                allocation = unallocated_fee if take == left else fees * take / quantity
+                unallocated_fee -= allocation
+                sold_unit = trade.units[lot.unit - 1]
+                sold_unit.sale += price * take
+                sold_unit.sell_fees += allocation
+                sold_unit.last_exit_day = day
                 trade.realized_basis += released
                 lot.basis -= released
                 lot.remaining -= take
@@ -312,6 +328,7 @@ class Book:
         logical_risk = trade.temporary_r0 if fact["side"] == "BUY" and unit.number == 1 else risk.get("cost_risk")
         return self.fills.setdefault(execution_id, dict(
             trade_id=trade.id, trade_date=day, fees=fees, fill_risk=logical_risk, violations=warnings + violations,
+            plan_verified=bool(plan.get("valid_snapshot") and fact["side"] == "BUY"),
             price_deviation=price - D(planned_entry) if planned_entry else None,
             quantity_deviation=self.plan_filled.get(plan_id, quantity) - target if plan_id and fact["side"] == "BUY" else None,
             fee_deviation=fees - D(plan["buy_fee"]) * quantity / target if plan.get("buy_fee") is not None and fact["side"] == "BUY" else None,
@@ -322,7 +339,8 @@ class Book:
         if kind == "EXECUTION":
             return self.apply_fill(identity, data)
         if kind == "CASH_ADJUST":
-            self.flow(identity, None, kind, D(data["amount"]), data["effective_at"], {"reason": data["reason"]})
+            self.flow(identity, None, kind, D(data["amount"]), data["effective_at"], {"reason": data["reason"], "equity_before": data.get("equity_before"),
+                       "valuation_source": data.get("valuation_source")})
             return
         if kind == "PLAN_END":
             key = f"plan:{data['plan_id']}"
@@ -340,13 +358,18 @@ class Book:
             trade.observe_stop(D(data["new_stop"]), data["effective_at"], data["method"], reason=data["reason"],
                                calculated_at=data["calculated_at"], source=data["source"], market_snapshot=data.get("market_snapshot"))
         elif kind == "ACTION_ENTITLEMENT":
-            trade.receivable += D(data["cash_amount"])
+            amount = D(data["cash_amount"])
+            trade.receivable += amount
+            trade.receivables_by_action[data["action_id"]] = data.get("units")
         elif kind == "ACTION_PAYMENT":
             amount = D(data["cash_amount"])
             if trade.receivable < amount:
                 raise BookError("分红应收款未确认")
             trade.receivable -= amount
             trade.company_cash += amount
+            allocations = trade.receivables_by_action.pop(data["action_id"], None)
+            for unit in trade.units:
+                unit.company_cash += D((allocations or {}).get(str(unit.number), "0"))
             self.flow(identity, trade.id, "DIVIDEND", amount, data["effective_at"], {"action_id": data["action_id"]})
         elif kind == "ACTION_SHARES":
             if not trade.quantity:

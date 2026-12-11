@@ -10,6 +10,7 @@ from alembic.config import Config
 def main():
     with TemporaryDirectory(prefix="tutle-e2e-") as directory:
         path = Path(directory) / "synthetic.sqlite"
+        os.environ["TUTLE_RESEARCH_KIND"] = "test"
         os.environ["DATABASE_URL"] = f"sqlite:///{path}"
         from app.db import engine
         if engine.url.database != str(path):

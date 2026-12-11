@@ -274,9 +274,13 @@ def router(get_engine, get_market):
         with transaction() as (db, now):
             key = f"cash-adjust:{request.request_key}"
             original = db.scalar(select(BookEvent).where(BookEvent.key == key))
-            data = {"amount": str(request.amount), "reason": request.reason, "effective_at": now.isoformat()}
+            if (request.equity_before is None) != (request.valuation_source is None):
+                raise HTTPException(422, "现金流前权益与估值依据需同时填写")
+            data = {"amount": str(request.amount), "reason": request.reason, "effective_at": now.isoformat(),
+                    "equity_before": str(request.equity_before) if request.equity_before is not None else None,
+                    "valuation_source": request.valuation_source}
             if original:
-                if original.data["amount"] != data["amount"] or original.data["reason"] != data["reason"]:
+                if any(original.data.get(field) != data[field] for field in ("amount", "reason", "equity_before", "valuation_source")):
                     raise HTTPException(409, "幂等键已用于其他流水")
                 return original.data
             book = book_store.replay(db)
