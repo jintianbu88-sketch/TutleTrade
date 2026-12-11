@@ -9,6 +9,7 @@ import { Executions } from './executions'
 import { Positions, Trades } from './positions'
 import { RiskEvents } from './risk-events'
 import { Market } from './market'
+import { AccountPicker, Diagnostics, ReplayWorkspace } from './operations'
 import { Overview } from './overview'
 import { Plans } from './plans'
 import { Settings } from './settings'
@@ -23,7 +24,7 @@ const navigation = [
   { id: 'plans', name: '交易计划' }, { id: 'positions', name: '持仓管理' },
   { id: 'executions', name: '成交录入' }, { id: 'trades', name: '交易日志' },
   { id: 'events', name: '风险事件' }, { id: 'settings', name: '风控设置' },
-  { id: 'research', name: '研究中心' },
+  { id: 'research', name: '研究中心' }, { id: 'replay', name: '历史回放' }, { id: 'diagnostics', name: '系统诊断' },
 ] as const
 
 type View = typeof navigation[number]['id']
@@ -61,8 +62,8 @@ function App() {
     </aside>
     <div className="shell">
       <div className="topbar"><div className="breadcrumb">工作区 <span>/</span> <strong>{current?.name}</strong></div>
-        <div className="topbar-status"><span className={'dot ' + (health.isSuccess ? 'connected' : health.isError ? 'offline' : '')} />
-          <span role="status">{health.data ?? (health.isError ? '后端连接失败' : '正在连接')}</span></div></div>
+        <div className="topbar-tools"><AccountPicker/><div className="topbar-status"><span className={'dot ' + (health.isSuccess ? 'connected' : health.isError ? 'offline' : '')} />
+          <span role="status">{health.data ?? (health.isError ? '后端连接失败' : '正在连接')}</span></div></div></div>
       <main>
         {import.meta.env.MODE === 'synthetic' && <Alert className="test-banner" showIcon type="warning" title="合成测试环境 · 行情与交易计划仅供验收" />}
         {view === 'overview' && <Overview go={open} />}
@@ -73,6 +74,8 @@ function App() {
         {view === 'trades' && <Trades />}
         {view === 'events' && <RiskEvents />}
         {view === 'settings' && <Settings />}
+        {view === 'replay' && <ReplayWorkspace />}
+        {view === 'diagnostics' && <Diagnostics />}
         {view === 'research' && <Suspense fallback={<Loading />}><Research /></Suspense>}
       </main>
     </div>

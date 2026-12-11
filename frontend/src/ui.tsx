@@ -29,6 +29,8 @@ const paths: Record<string, ReactNode> = {
   plans: <><rect x="4" y="4" width="16" height="17" rx="2"/><path d="M9 4V2h6v2m-7 6h8m-8 4h8m-8 4h5"/></>,
   settings: <><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="white"/><circle cx="16" cy="12" r="2" fill="white"/><circle cx="8" cy="18" r="2" fill="white"/></>,
   book: <><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16m-9 0v10"/></>,
+  replay: <><path d="M6 4v5h5M6 9a8 8 0 1 1-1 8m8-9v5l3 2"/></>,
+  diagnostics: <><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M7 13h3l2-5 2 8 2-3h2"/></>,
   research: <><path d="M4 4v16h16M7 15l4-4 3 2 5-6"/></>,
   positions: <><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18m-11 0v9"/></>,
   executions: <><path d="M4 7h14m-4-4 4 4-4 4m6 6H6m4-4-4 4 4 4"/></>,

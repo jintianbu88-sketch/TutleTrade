@@ -197,3 +197,59 @@ def test_stress_losing_streaks_and_drawdown_caps(count):
 @pytest.mark.parametrize("r",[-2,-3,-8])
 def test_tail_losses_not_clamped(r):
     assert core.bin_index(D(r))==(1 if r==-2 else 0)
+
+
+def test_pause_threshold_blocks_risk_but_accepts_reported_trade_and_exit(case):
+    from tests.test_lifecycle import later
+    from tests.test_planning import draft
+
+    client,engine,_,now,_=case
+    plan=draft(client)["id"]
+    with planning_store.write(engine,lambda:now[0]) as (db,_):
+        db.get(Account,1).peak="64000"
+    warning=client.post("/api/plans/calculate",json={"symbol":"600900","entry":"20"}).json()
+    assert any(c["name"]=="账户回撤限制" and c["status"]=="WARNING" for c in warning["checks"])
+    with planning_store.write(engine,lambda:now[0]) as (db,_):
+        db.get(Account,1).peak="68000"
+    assert client.post(f"/api/plans/{plan}/validate").status_code==409
+    buy=filled(client,"actual-despite-pause",price="20")
+    add=client.post(f"/api/positions/{buy['trade_id']}/add-plan",json={})
+    assert add.status_code==409 and "回撤" in add.json()["detail"]
+    when=later(case)
+    end=filled(client,"exit-despite-pause",side="SELL",price="18",when=when)
+    assert end["status"]=="BOOKED" and D(end["actual_stop_penetration"])==160
+    assert reconcile(engine)["status"]=="PASS"
+    assert client.get("/api/risk/events",params={"kind":"STOP_BREACHED"}).json()
+
+
+def test_book_and_job_concurrent_writes_repeatably_converge(case):
+    client,engine,_,now,_=case
+    now[0]+=timedelta(hours=6)
+    with ThreadPoolExecutor(2) as work:
+        post=work.submit(client.post,"/api/executions",json=fill_payload("overlap"))
+        sync=work.submit(client.post,"/api/jobs/daily-sync")
+        assert post.result().json()["status"]=="BOOKED"
+        assert sync.result().status_code==200
+    synced=client.post("/api/jobs/daily-sync")
+    assert synced.status_code==200 and synced.json()["complete"]
+    assert len(client.get("/api/account/snapshots").json())==1
+    assert len(client.get("/api/diagnostics/jobs").json())==2
+    assert reconcile(engine)["status"]=="PASS"
+
+
+def test_expiry_and_late_fill_cannot_reserve_twice(case):
+    from tests.test_lifecycle import planned
+
+    client,engine,_,now,_=case
+    identity=planned(client)
+    now[0]+=timedelta(hours=6)
+    with ThreadPoolExecutor(2) as work:
+        balance=work.submit(client.get,"/api/account/summary")
+        receipt=work.submit(client.post,"/api/executions",json=fill_payload("late",plan_id=identity,quantity=100))
+        assert D(balance.result().json()["reserved"])==0
+        fill=receipt.result().json()
+        assert fill["status"]=="BOOKED"
+    resulting=client.get(f"/api/positions/{fill['trade_id']}").json()
+    assert resulting["risk_frozen"] and resulting["quantity"]==100
+    assert D(client.get("/api/account/summary").json()["reserved"])==0
+    assert reconcile(engine)["differences"]==0

@@ -147,3 +147,14 @@ tr:last-child td { border-bottom: 0; }
 .research-totals { margin-bottom: 0; }
 .research-workspace .ant-tabs-nav { margin-bottom: 0; }
 .group-select { width: 150px; }
+.topbar-tools,.scope-picker { display:flex; align-items:center; gap:8px; }
+.scope-picker .ant-select { max-width:135px; min-width:90px; }
+.account-mode.live { background:#fff0f2; color:#97253d; }
+.account-mode.paper { background:#eaf3ff; color:#1457bd; }
+.account-mode.test { background:#fff5dc; color:#835415; }
+@media (max-width:760px) {
+  .topbar-tools { gap:6px; }
+  .scope-picker .account-mode { font-size:0; padding:3px 4px; }
+  .scope-picker .account-mode::first-letter { font-size:10px; }
+  .scope-picker .ant-select { max-width:100px; min-width:75px; }
+}

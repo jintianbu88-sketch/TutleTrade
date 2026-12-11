@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState } from 'react'
 import { Alert, Button, Form, Input, InputNumber, Select, Tabs } from 'antd'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { request, send } from './api'
+import { downloadScoped, request, send } from './api'
 import { fixed, money, pct, shares, time } from './format'
 import { Empty, ErrorNote, Header, Loading, Panel } from './ui'
 import type { Series } from './research-chart'
@@ -181,6 +181,7 @@ export function Research() {
   const [dimension,setDimension]=useState('entry_strategy')
   const [period,setPeriod]=useState('cumulative')
   const [tradeId,setTradeId]=useState<number>()
+  const exportReport=useMutation({mutationFn:(format:string)=>downloadScoped('/export'+path+'&metric=report&period='+period+'&format='+format,'tutle-research.'+format)})
   const params=new URLSearchParams(Object.entries(filters).filter(([,value])=>value))
   const path='?'+params.toString()
   const endpoint=tab==='sample-quality'?'/research/sample-quality':tab==='report'?'/reports/'+period:'/statistics/'+tab
@@ -209,7 +210,8 @@ export function Research() {
         options={Object.entries(dimensions).map(([value,label])=>({value,label}))}/>}
       {tab==='report' && <div className="inline-actions"><Select aria-label="报告周期" value={period} onChange={setPeriod}
         options={[{value:'weekly',label:'周度'},{value:'monthly',label:'月度'},{value:'cumulative',label:'累计'}]}/>
-        {['csv','json','html'].map(format=><Button key={format} href={'/api/export'+path+'&metric=report&period='+period+'&format='+format} target="_blank">{format.toUpperCase()} 导出</Button>)}</div>}
+        {['csv','json','html'].map(format=><Button key={format} loading={exportReport.isPending} onClick={()=>exportReport.mutate(format)}>{format.toUpperCase()} 导出</Button>)}
+        {exportReport.error && <ErrorNote error={exportReport.error}/>}</div>}
       {query.isPending && <Loading/>}
       {query.error && <ErrorNote error={query.error} retry={()=>void query.refetch()}/>}
       {response && <Panel title="样本与数据质量" extra={<span className="muted">修订 {response.data_revision.slice(0,10)}</span>}>

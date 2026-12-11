@@ -6,8 +6,30 @@ export class ApiError extends Error {
   }
 }
 
+export const ACCOUNT_STORAGE = 'tutle-account-selection'
+export function selectedAccount() {
+  return globalThis.localStorage?.getItem(ACCOUNT_STORAGE) ?? 'default'
+}
+
+function scoped(init?: RequestInit) {
+  const headers = new Headers(init?.headers)
+  if (!headers.has('X-Tutle-Account')) headers.set('X-Tutle-Account', selectedAccount())
+  return { ...init, headers }
+}
+
+export async function downloadScoped(path: string, name: string) {
+  const response = await fetch('/api' + path, scoped())
+  if (!response.ok) throw new ApiError('导出失败')
+  const url = URL.createObjectURL(await response.blob())
+  const link = document.createElement('a')
+  link.href = url
+  link.download = name
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch('/api' + path, init)
+  const response = await fetch('/api' + path, scoped(init))
   if (response.status === 204) return undefined as T
   const data = await response.json().catch(() => null)
   if (!response.ok) {

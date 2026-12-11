@@ -131,3 +131,9 @@ PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm run test:e2e
 「研究中心」可筛选交易绩效、账户净值、R 分布、加仓与策略归因、执行质量和置信区间。研究中出现空数据或估值缺口时，检查日任务及风险事件。资金对账提供转账前核验权益及依据输入，缺失时净值链标记不可核验。研究报告支持 CSV、JSON 及打印 HTML。[统计口径](docs/STATISTICS_RULES.md) · [研究方法](docs/RESEARCH_METHODS.md)
 
 行情设置新增 `MARKET_PROVIDER=akshare_tencent`，显式使用 AKShare 腾讯日线与新浪交易日历。东方财富仍为默认源。行情页可在下拉框切换；计划、持仓及任务使用后端默认配置。真实独立读探测可执行 `.venv/bin/python -m scripts.check_market --provider akshare_tencent --symbol 600519`。
+
+## Phase 05 验证与运维
+
+在 `backend` 执行 `.venv/bin/alembic upgrade head`，随后按原有说明在回环地址启动 FastAPI 与 Vite。浏览器通过「系统诊断」创建并切换 PAPER 账户，或使用「历史回放」选择时间区间和证券。模拟成交、真实记录及回放结果分别记账。详见 [模拟交易指南](docs/PAPER_TRADING_GUIDE.md)、[回放规则](docs/REPLAY_RULES.md)、[备份恢复](docs/BACKUP_RESTORE_GUIDE.md) 及 [工程验收](docs/INTEGRATION_TEST_REPORT.md)。
+
+隔离验收例：`.venv/bin/python -m scripts.init_phase05_fixture /tmp/tutle-test-new.sqlite --case trend`。目标文件必须不存在。使用 `.venv/bin/python -m scripts.benchmark_phase05` 可复现性能；测试覆盖率可安装 coverage 后在 backend 执行 `.venv/bin/python -m coverage run --source=app -m pytest -q` 和 `.venv/bin/python -m coverage report`。

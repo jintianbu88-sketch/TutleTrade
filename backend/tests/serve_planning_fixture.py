@@ -27,6 +27,17 @@ def main():
         dependency = market_dependency(app_main.engine, provider, lambda: NOW)
         app_main.app.dependency_overrides[app_main.market_service] = dependency
         app_main.app.dependency_overrides[app_main.lifecycle_market_service] = dependency
+
+        # The real application never installs synthetic reference metadata.
+        from app import account_scope
+        create_paper = account_scope.create_paper
+        def synthetic_paper(default, label):
+            account = create_paper(default, label)
+            selected = account_scope.resolve(default, account["id"])
+            with planning_store.write(selected, planning_store.now_utc) as (db, _):
+                seed(db)
+            return account
+        account_scope.create_paper = synthetic_paper
         uvicorn.run(app_main.app, host="127.0.0.1", port=8766, access_log=False)
 
 

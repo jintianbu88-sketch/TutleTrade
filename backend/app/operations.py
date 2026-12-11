@@ -68,7 +68,7 @@ def logged_daily(engine, market, day=None):
 
 def router(get_default,get_engine,get_market):
     api=APIRouter(prefix="/api")
-    
+
     @api.get("/accounts")
     def accounts():
         return scope.list_accounts(get_default())

@@ -41,3 +41,7 @@ Phase 01 路径继续有效。日期输入为 YYYY-MM-DD，金额、报价、比
 - `GET /api/research/sample-quality`、`GET /api/research/dataset`、`POST /api/research/bootstrap`。Bootstrap 可指定 iterations、seed、series、method、block。蒙特卡洛入口返回501。
 - `GET /api/reports/{weekly|monthly|cumulative}` 和 `GET /api/export`。export 支持 csv、json、html，report 支持 period 及 anchor，比对使用同一组条件。
 - 研究通用筛选包括 account_id、account_kind、start、end、strategy_version、risk_profile_version、industry、tag。账户类别不匹配返回404。每项研究响应携带 calculation_version、data_revision、as_of、sample_count、excluded_count、excluded_reasons、filter_conditions、metric_definition、data_completeness、warnings 和 data。
+
+## Phase 05 运维入口
+
+常规 HTTP 路径通过可选 `X-Tutle-Account` 选择物理账户，未提供时为当前部署默认账本。账户清单 `GET /api/accounts`，创建 `POST /api/accounts/paper`。回放入口 `/api/replays`，下含 `/{id}/bars/{symbol}`、`orders`、`orders/{order_id}/cancel`、`control`、`export`。control 接收目前 revision 与动作。运维使用 `/api/diagnostics` 及 `reconciliation`、`jobs`、`backups`、`backups/{id}/restore`、`export`。恢复结果永远指向新文件，诊断导出仅包含运行状态和汇总数量。
