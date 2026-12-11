@@ -21,9 +21,9 @@
 | Phase 06 Apple Silicon 及 Intel | BLOCKED（待独立验证） | 配置托管 macOS CI；Linux 测试不作 Mac 架构通过证据。用户设备验收尚未进行 |
 | 正式 V1.0.0 | BLOCKED | 须复核候选 CI、目标 Mac、20 个交易日 PAPER 运行、未决 P0/P1 与参数确认 |
 
-Linux x86_64：Python 3.12.14、Node 24.22.3、npm 11.19.1。运行 `.venv/bin/python -m pytest -q`、`npm test`、`npm run build`、`PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm run test:e2e`。迁移演练包含全新库及 `0004 → 0005`，`alembic check` 无差异。Starlette 测试客户端有弃用警告，Vite 有包体大小警告。
+Linux x86_64：Python 3.12.14、Node 24.22.3、npm 11.19.1。运行 `.venv/bin/python -m pytest -q`、`npm test`、`npm run build`、`PLAYWRIGHT_CHROMIUM_EXECUTABLE=/usr/bin/chromium npm run test:e2e`。本机最终通过 Pytest 142、Vitest 5、Playwright 10，最终失败和跳过均为 0。Playwright 首跑因默认浏览器未安装而在启动阶段失败，指定系统 Chromium 后完整复测通过。迁移演练包含全新库及 `0004 → 0005`，`alembic check` 无差异。Starlette 测试客户端有弃用警告，Vite 有包体大小警告。
 
-标准趋势案例净盈亏 2,840 元、现金 62,840 元、R₀ 240 元、11.83333333R。标准止损 −240 元、−1R，跳空 −460 元、−1.91666667R，穿透 220 元。统计夹具 30 笔，胜率 36.6667%、净盈亏 4,860 元、平均 0.54R、金额和 R 口径 PF 都为 1.85263158。隔离生产 PAPER 新账本诊断为 PASS，差异 0。前阶段含持仓、关闭交易及审计日志的完整恢复证据和外部行情耗时见 [集成验收报告](INTEGRATION_TEST_REPORT.md)。
+标准趋势案例净盈亏 2,840 元、现金 62,840 元、R₀ 240 元、11.83333333R。标准止损 −240 元、−1R，跳空 −460 元、−1.91666667R，穿透 220 元。统计夹具 30 笔，胜率 36.6667%、净盈亏 4,860 元、平均 0.54R、金额和 R 口径 PF 都为 1.85263158。隔离生产 PAPER 新账本诊断为 PASS，差异 0。重新物化四组标准 TEST 账本并对账，四组均无差异。使用生产备份脚本恢复含 5 笔成交、4 个持仓批次和 1 笔关闭交易的标准趋势库，原库与恢复库全量 SQLite 逻辑转储一致。前阶段含持仓、关闭交易及审计日志的完整恢复证据和外部行情耗时见 [集成验收报告](INTEGRATION_TEST_REPORT.md)。
 
 ## 用户 Mac 验收
 
