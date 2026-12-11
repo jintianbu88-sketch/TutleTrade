@@ -12,6 +12,7 @@ from .market import SHANGHAI, MarketError
 from .planning_db import Account, CashEntry, Plan, Reservation
 from .planning_types import Profile
 from .risk import ZERO
+from .version import STRATEGY_VERSION
 
 D = Decimal
 
@@ -70,7 +71,7 @@ def risk_event(db, key, kind, detail, now, trade_id=None):
 def plan_terms(db, fact):
     version = store.profile_row(db)
     if fact.plan_id is None:
-        return {"profile_id": version.id, "profile": version.parameters, "strategy": "", "strategy_version": "turtle/v1"}
+        return {"profile_id": version.id, "profile": version.parameters, "strategy": "", "strategy_version": STRATEGY_VERSION}
     row = db.get(Plan, fact.plan_id)
     if row is None or row.symbol != fact.instrument_id:
         raise BookError("成交证券与计划不一致，或计划不存在")
@@ -80,7 +81,7 @@ def plan_terms(db, fact):
         stop=snapshot.get("stop"), n=snapshot.get("indicators", {}).get("atr"),
         risk=snapshot.get("risk"), risk_budget=snapshot.get("risk_budget"), buy_fee=snapshot.get("buy_fee"),
         profile_id=row.profile_id, profile=row.profile_snapshot, strategy=row.spec.get("strategy", ""),
-        tags=row.spec.get("tags", []), strategy_version="turtle/v1", stop_multiple=row.spec.get("stop_multiple"),
+        tags=row.spec.get("tags", []), strategy_version=STRATEGY_VERSION, stop_multiple=row.spec.get("stop_multiple"),
         add_interval=row.spec.get("add_interval"), max_units=row.spec.get("max_units"),
         trade_id=row.spec.get("lifecycle_trade_id"), market_snapshot=snapshot.get("indicators"),
         market_as_of=snapshot.get("as_of"), plan_created_at=row.created_at,
@@ -211,7 +212,7 @@ def sync(db, book, now, *, marks=None, calendar=(), valuation_complete=False, co
     for row in positions.values():
         db.delete(row)
     account.positions = store.wire(exposure)
-    account.complete = bool(complete and not pending_exec)
+    account.complete = bool(complete and not pending_exec and store.opening_verified(db))
     if (not book.active or valuation_complete) and all(symbol in mark_map for symbol in book.active):
         account.equity = str(net_value)
         if valuation_complete:
@@ -355,6 +356,8 @@ def record(db, fact, now, calendar, *, original=None, correction_reason=None):
     store.audit(db, "RECORD_EXECUTION" if original is None else "CORRECT_EXECUTION", "execution", row.id,
                 {"reason": correction_reason, "replaces": row.replaces_id, "fact": factual}, now)
     try:
+        if not store.opening_verified(db):
+            raise BookError("LIVE 期初现金尚未核对；已保留该成交事实")
         terms = plan_terms(db, fact)
         prior_book = replay(db, factual["execution_time"])
         if not prior_book.active:

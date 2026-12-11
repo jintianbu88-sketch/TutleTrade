@@ -38,12 +38,30 @@ def audit(db, action, entity, identity, detail, now):
 
 def initialize(db, now):
     if db.get(Account, 1) is None:
-        db.add(Account(id=1, equity="60000", cash="60000", frozen="0", peak="60000", complete=True, positions=[]))
+        from .validation_db import AccountMode
+
+        mode = db.get(AccountMode, 1)
+        live = mode is not None and mode.mode == "LIVE"
+        opening = "0" if live else "60000"
+        db.add(Account(id=1, equity=opening, cash=opening, frozen="0", peak=opening, complete=not live, positions=[]))
         db.flush()
-        db.add(CashEntry(account_id=1, kind="EXPERIMENT_INITIALIZATION", amount="60000", created_at=now.isoformat()))
-        audit(db, "INITIALIZE", "account", 1, {"initial_experimental_cash": "60000"}, now)
+        if not live:
+            db.add(CashEntry(account_id=1, kind="EXPERIMENT_INITIALIZATION", amount=opening, created_at=now.isoformat()))
+        audit(db, "INITIALIZE", "account", 1, {"opening_cash": opening, "opening_verified": not live}, now)
     if profile_row(db) is None:
         db.add(RiskProfile(parameters=Profile().model_dump(mode="json"), reason="实验默认配置", created_at=now.isoformat()))
+
+
+def opening_verified(db):
+    from .validation_db import AccountMode
+
+    mode = db.get(AccountMode, 1)
+    if mode is None or mode.mode != "LIVE":
+        return True
+    present = db.scalar(select(CashEntry.id).where(CashEntry.account_id == 1,
+                                                  CashEntry.kind == "VERIFIED_LIVE_OPENING").limit(1))
+    return present is not None
+
 
 
 def expiry(db, now):
@@ -97,7 +115,7 @@ def ledger(db, excluding=None):
     reservations = tuple(Position(symbol=item.symbol, industry=item.industry, capital=item.cash,
                                   cost_risk=item.risk, open_risk=item.risk) for item in db.scalars(query))
     return Ledger(Decimal(row.equity), Decimal(row.cash), Decimal(row.frozen), Decimal(row.peak),
-                  row.complete, tuple(Position.model_validate(item) for item in row.positions), reservations)
+                  row.complete and opening_verified(db), tuple(Position.model_validate(item) for item in row.positions), reservations)
 
 
 def plan_view(row):

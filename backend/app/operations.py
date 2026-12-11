@@ -1,4 +1,6 @@
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
+import os
+import platform
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -14,6 +16,7 @@ from .book import BookError
 from .config import settings
 from .db import MarketCache
 from .lifecycle_api import run_daily
+from .local_backup import auto_after_snapshot, managed_root
 from .lifecycle_db import DailySnapshot, RiskEvent
 from .market import MAIN_BOARD, SHANGHAI, Adjustment, MarketError
 from .planning_db import WatchItem
@@ -53,6 +56,9 @@ def logged_daily(engine, market, day=None):
         db.commit()
     try:
         report=run_daily(engine,market,day)
+        root_path = managed_root()
+        if root_path and report["complete"]:
+            auto_after_snapshot(root_path, scope.database_path(engine), report["day"])
     except Exception as exc:
         with Session(engine) as db:
             item=db.get(JobRun,identity)
@@ -94,8 +100,19 @@ def router(get_default,get_engine,get_market):
             last_backup=db.scalar(select(func.max(BackupRecord.created_at)))
             unresolved=db.scalar(select(func.count()).select_from(RiskEvent).where(RiskEvent.acknowledged_at.is_(None)))
         account=scope.account_info(engine,"selected")
+        production = managed_root()
+        if production:
+            manifests = list((production/"backups").glob("*/*/manifest.json"))
+            if manifests:
+                managed_date = datetime.fromtimestamp(max(p.stat().st_mtime for p in manifests), tz=UTC).isoformat()
+                last_backup = max(last_backup or "", managed_date)
         proof=reconcile(engine,include_history=False)
         return store.wire({"app_version":backup.APPLICATION_VERSION,"db_version":revision,
+                           "git_commit":os.environ.get("TUTLE_GIT_COMMIT"),
+                           "platform":platform.system(),"system_version":platform.mac_ver()[0] or platform.release(),
+                           "architecture":platform.machine(),"python":platform.python_version(),
+                           "node":os.environ.get("TUTLE_NODE_VERSION"),"listen":os.environ.get("TUTLE_LISTEN"),
+                           "data_directory":str(production/"data") if production else None,
                            "mode":account["mode"] if account else None,"provider":settings().market_provider,
                            "provider_status":"CACHE_PRESENT" if cache else "UNVERIFIED",
                            "last_cache_refresh":cache,"latest_quote_day":latest_quote,"last_snapshot":last.day if last else None,
@@ -104,7 +121,9 @@ def router(get_default,get_engine,get_market):
 
     @api.get("/diagnostics/export")
     def export_diagnostics():
-        return JSONResponse(diagnostics(),headers={"Content-Disposition":"attachment; filename=tutle-diagnostics.json"})
+        details=diagnostics()
+        details.pop("data_directory",None)
+        return JSONResponse(details,headers={"Content-Disposition":"attachment; filename=tutle-diagnostics.json"})
 
     @api.get("/diagnostics/reconciliation")
     def reconciliation():

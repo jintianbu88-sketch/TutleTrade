@@ -6,13 +6,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import lifecycle_store as book_store
-from .account_scope import classify_fill
+from .account_scope import classify_fill, database_path
 from . import planning_store as store
 from .book import BookError
 from .daily_book import active_marks, date_time, moving_stop, shares_bars, synchronize
 from .lifecycle_db import (BookCashFlow, BookEvent, CorporateAction, DailySnapshot, Execution, PositionLot,
                            RiskEvent, TradeRecord, TradeReview)
 from .lifecycle_risk import add_calculation
+from .local_backup import bundle as deployment_backup, managed_root
 from .lifecycle_types import ActionInput, AddRequest, CashAdjustment, Correction, Fill, Review, StopRequest
 from .market import MAIN_BOARD, SHANGHAI
 from .planning_db import Account, CashEntry, Plan, Reservation
@@ -96,6 +97,11 @@ def router(get_engine, get_market):
         calendar = days(market)
         with transaction() as (db, now):
             original = execution_row(db, identity)
+            root = managed_root()
+            if root:
+                # The write reservation prevents an intervening correction while SQLite
+                # takes a read-only snapshot of the pre-correction committed state.
+                deployment_backup(root, "pre-correction", files=[database_path(get_engine())])
             try:
                 replacement=classify_fill(db,request.replacement)
             except ValueError as exc:
@@ -282,6 +288,8 @@ def router(get_engine, get_market):
     @api.post("/account/cash-flows")
     def adjust_cash(request: CashAdjustment):
         with transaction() as (db, now):
+            if not store.opening_verified(db):
+                raise HTTPException(409, "LIVE 期初现金尚未核对")
             key = f"cash-adjust:{request.request_key}"
             original = db.scalar(select(BookEvent).where(BookEvent.key == key))
             if (request.equity_before is None) != (request.valuation_source is None):

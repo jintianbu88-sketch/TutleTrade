@@ -14,7 +14,7 @@ from scripts.backup_book import copy_book
 from .account_scope import database_path, verified_id
 from .validation_db import BackupRecord
 
-APPLICATION_VERSION="1.0.0"
+from .version import APPLICATION_VERSION
 DATABASE_REVISION="0005"
 
 
@@ -39,7 +39,7 @@ def root(engine):
     return path.parent/(path.name+".backups")
 
 
-def make_backup(engine):
+def make_backup(engine, *, record=True):
     origin=database_path(engine)
     directory=root(engine)
     directory.mkdir(mode=0o700,exist_ok=True)
@@ -54,9 +54,10 @@ def make_backup(engine):
                   "sha256":sha(target),**metadata(target)}
         (folder/"manifest.json").write_text(json.dumps(manifest,ensure_ascii=False,indent=2))
         folder.rename(directory/identity)
-    with Session(engine) as db:
-        db.add(BackupRecord(id=identity,created_at=now,digest=manifest["sha256"],revision=manifest["database_revision"]))
-        db.commit()
+    if record:
+        with Session(engine) as db:
+            db.add(BackupRecord(id=identity,created_at=now,digest=manifest["sha256"],revision=manifest["database_revision"]))
+            db.commit()
     return manifest
 
 

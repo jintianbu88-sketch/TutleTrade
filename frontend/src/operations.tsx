@@ -24,6 +24,8 @@ export function AccountPicker() {
 }
 
 type DiagnosticsData = { app_version:string;db_version:string;mode:AccountMode;provider:string;
+  git_commit:string|null;platform:string;system_version:string;architecture:string;python:string;node:string|null;
+  listen:string|null;data_directory:string|null;
   provider_status:string;last_cache_refresh:string|null;latest_quote_day:string|null;last_snapshot:string|null;data_complete:boolean|null;
   last_backup:string|null;unresolved_risk_events:number;reconciliation:{status:string;differences:number};
   daily_job:{day:string;status:string;completed_at:string|null}|null }
@@ -60,6 +62,11 @@ export function Diagnostics() {
       <Panel title="运行状态" className="wide">
         {diagnostic.error ? <ErrorNote error={diagnostic.error}/> : !data ? <Loading/> : <dl className="details metrics">
           <div><dt>应用 / 数据库版本</dt><dd>{data.app_version} / {data.db_version}</dd></div>
+          <div><dt>Git 提交</dt><dd>{data.git_commit?.slice(0,12) || '开发模式或 ZIP 安装'}</dd></div>
+          <div><dt>操作系统与架构</dt><dd>{data.platform} {data.system_version} · {data.architecture}</dd></div>
+          <div><dt>Python / Node.js</dt><dd>{data.python} / {data.node || '—'}</dd></div>
+          <div><dt>监听地址</dt><dd>{data.listen || '开发模式'}</dd></div>
+          <div><dt>个人数据目录</dt><dd className="directory-value">{data.data_directory || '开发模式数据库配置'}</dd></div>
           <div><dt>账户模式</dt><dd>{data.mode} · {names[data.mode]}</dd></div>
           <div><dt>行情 Provider</dt><dd>{data.provider} · {data.provider_status==='CACHE_PRESENT'?'有缓存记录':'待核验'}</dd></div>
           <div><dt>最近行情缓存</dt><dd>{time(data.last_cache_refresh)}</dd></div>
