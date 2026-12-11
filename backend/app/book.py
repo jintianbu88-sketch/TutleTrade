@@ -84,6 +84,7 @@ class Trade:
     gross_sell: D = ZERO
     total_fees: D = ZERO
     company_cash: D = ZERO
+    realized_stop_penetration: D = ZERO
     receivable: D = ZERO
     receivables_by_action: dict = field(default_factory=dict)
     realized_basis: D = ZERO
@@ -284,6 +285,10 @@ class Book:
                 raise BookError("成交超过 T+1 可卖数量")
             if quantity % 100 and quantity != trade.sellable(day, {day}):
                 violations.append("SELL_LOT_RULE")
+            applicable_stop=trade.stop_at(time)
+            if applicable_stop is not None and price<applicable_stop:
+                trade.realized_stop_penetration+=(applicable_stop-price)*quantity
+                violations.append("STOP_BREACHED")
             self.flow(root_id, trade.id, "SELL", price * quantity - fees, time, {"execution_id": execution_id})
             left = quantity
             unallocated_fee = fees
@@ -329,6 +334,8 @@ class Book:
         return self.fills.setdefault(execution_id, dict(
             trade_id=trade.id, trade_date=day, fees=fees, fill_risk=logical_risk, violations=warnings + violations,
             plan_verified=bool(plan.get("valid_snapshot") and fact["side"] == "BUY"),
+            actual_stop_penetration=(max(ZERO,applicable_stop-price)*quantity
+                                     if fact["side"] == "SELL" and applicable_stop is not None else None),
             price_deviation=price - D(planned_entry) if planned_entry else None,
             quantity_deviation=self.plan_filled.get(plan_id, quantity) - target if plan_id and fact["side"] == "BUY" else None,
             fee_deviation=fees - D(plan["buy_fee"]) * quantity / target if plan.get("buy_fee") is not None and fact["side"] == "BUY" else None,

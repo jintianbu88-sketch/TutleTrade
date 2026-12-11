@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 from datetime import date
 from decimal import Decimal
 import logging
+from starlette.concurrency import run_in_threadpool
 from urllib.parse import urlsplit
 
 import httpx
@@ -14,10 +15,12 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from . import account_scope as scope
 from .config import ProviderName, settings
 from .db import MarketCache, engine
 from .hithink import HithinkProvider
-from .lifecycle_api import router as lifecycle_router, run_daily
+from .lifecycle_api import router as lifecycle_router
+from .operations import logged_daily, router as operations_router
 from .market import SHANGHAI, Adjustment, AKShareProvider, AKShareTencentProvider, BarSnapshot, CalendarSnapshot, MarketError, MarketService
 from .planning_api import router as planning_router
 from .research.api import router as research_router
@@ -49,12 +52,23 @@ async def guard_local_browser_writes(request: Request, call_next):
         parsed = urlsplit(origin)
         if parsed.scheme not in {"http", "https"} or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
             return JSONResponse(status_code=403, content={"detail": "仅允许本机应用发起写入"})
-    return await call_next(request)
+    identity=request.headers.get("x-tutle-account",scope.DEFAULT)
+    if identity==scope.DEFAULT:
+        return await call_next(request)
+    selected=await run_in_threadpool(scope.resolve,engine,identity)
+    if selected is None:
+        return JSONResponse(status_code=404,content={"detail":"账户不存在或不可从此入口访问"})
+    with scope.select_account(selected):
+        return await call_next(request)
+
+
+def active_engine():
+    return scope.current_engine(engine)
 
 
 def market_connection(provider, *, optional=False):
     config = settings()
-    with Session(engine) as session:
+    with Session(active_engine()) as session:
         selected = provider or config.market_provider
         if selected == "akshare":
             yield MarketService(AKShareProvider(), session, config.market_cache_seconds)
@@ -80,15 +94,23 @@ def lifecycle_market_service(provider: ProviderName | None = None):
 
 
 def scheduled_daily():
-    for market in lifecycle_market_service():
-        report = run_daily(engine, market)
-        logger.info("Daily book synchronization %s: %s", report["day"], report["status"])
+    for account in scope.list_accounts(engine):
+        if account["mode"] not in {"LIVE","PAPER"}:
+            continue
+        selected=scope.resolve(engine,account["id"])
+        try:
+            with scope.select_account(selected):
+                for market in lifecycle_market_service():
+                    report = logged_daily(selected,market)
+                    logger.info("Daily book synchronization %s: %s",report["day"],report["status"])
+        except Exception:
+            logger.exception("Daily book synchronization failed")
 
 
 @app.get("/api/health")
 def health():
     try:
-        with Session(engine) as session:
+        with Session(active_engine()) as session:
             session.execute(select(MarketCache.key).limit(1))
     except SQLAlchemyError as exc:
         raise HTTPException(503, "Database unavailable or migration pending") from exc
@@ -143,8 +165,10 @@ def size(request: SizeRequest) -> SizeResult:
 
 
 # Resolve the engine at request time for isolated test databases.
-app.include_router(planning_router(lambda: engine, market_service))
+app.include_router(planning_router(active_engine, market_service))
 
-app.include_router(lifecycle_router(lambda: engine, lifecycle_market_service))
+app.include_router(lifecycle_router(active_engine, lifecycle_market_service))
 
-app.include_router(research_router(lambda: engine))
+app.include_router(research_router(active_engine))
+
+app.include_router(operations_router(lambda: engine, active_engine, lifecycle_market_service))

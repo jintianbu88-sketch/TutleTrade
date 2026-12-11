@@ -218,7 +218,8 @@ def synchronize(db, day, now, calendar, snapshots):
         observed = [(key, value) for key, value in records if value]
         path = {key: value["path_value"] for key, value in observed if "path_value" in value}
         values = [D(value) for value in path.values()]
-        penetration = max((D(value.get("max_stop_penetration") or 0) for _, value in observed), default=ZERO)
+        penetration = max([D(row.data.get("realized_stop_penetration") or 0)]
+                          + [D(value.get("max_stop_penetration") or 0) for _,value in observed])
         row.data = {**row.data, "daily_path": path, "mae": str(min(ZERO, *values)) if values else None,
                     "mfe": str(max(ZERO, *values)) if values else None, "max_stop_penetration": str(penetration),
                     "next_stop": observed[-1][1].get("next_stop") if observed and row.data["quantity"] else None,

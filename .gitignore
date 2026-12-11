@@ -9,3 +9,10 @@ node_modules/
 dist/
 playwright-report/
 test-results/
+
+# Local account workspaces and backup bundles
+*.sqlite.accounts/
+*.sqlite.backups/
+*.replays.sqlite
+*.initializing
+.coverage

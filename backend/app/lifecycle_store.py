@@ -146,7 +146,9 @@ def projected_trade(db, trade, now, mark=None, prior=None, calendar=()):
         market_value=market_price * trade.quantity if market_price is not None else None,
         daily_path=path, mae=min(ZERO, *daily_values) if daily_values else None,
         mfe=max(ZERO, *daily_values) if daily_values else None,
-        max_stop_penetration=max(D(prior.get("max_stop_penetration") or 0), risk.get("penetration") or ZERO),
+        max_stop_penetration=max(D(prior.get("max_stop_penetration") or 0), risk.get("penetration") or ZERO,
+                                 trade.realized_stop_penetration),
+        realized_stop_penetration=trade.realized_stop_penetration,
         intraday_mae=None, intraday_mfe=None, estimation_limit="收盘估值；日线无法确定盘中触发次序",
         **risk,
     ))

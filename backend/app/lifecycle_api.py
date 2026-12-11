@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import lifecycle_store as book_store
+from .account_scope import classify_fill
 from . import planning_store as store
 from .book import BookError
 from .daily_book import active_marks, date_time, moving_stop, shares_bars, synchronize
@@ -72,6 +73,10 @@ def router(get_engine, get_market):
     def record(fact: Fill, market=Depends(get_market)):
         calendar = days(market)
         with transaction() as (db, now):
+            try:
+                fact=classify_fill(db,fact)
+            except ValueError as exc:
+                raise HTTPException(409,str(exc)) from exc
             return book_store.record(db, fact, now, calendar)
 
     @api.get("/executions")
@@ -91,7 +96,11 @@ def router(get_engine, get_market):
         calendar = days(market)
         with transaction() as (db, now):
             original = execution_row(db, identity)
-            return book_store.record(db, request.replacement, now, calendar,
+            try:
+                replacement=classify_fill(db,request.replacement)
+            except ValueError as exc:
+                raise HTTPException(409,str(exc)) from exc
+            return book_store.record(db, replacement, now, calendar,
                                      original=original, correction_reason=request.reason)
 
     @api.get("/positions")
@@ -357,6 +366,7 @@ def router(get_engine, get_market):
 
     @api.post("/jobs/daily-sync")
     def daily(day: date | None = None, market=Depends(get_market)):
-        return run_daily(get_engine(), market, day)
+        from .operations import logged_daily
+        return logged_daily(get_engine(),market,day)
 
     return api
