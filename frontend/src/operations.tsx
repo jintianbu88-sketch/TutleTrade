@@ -136,7 +136,7 @@ export function ReplayWorkspace() {
   return <>
     <Header title="历史行情回放" description="用后端时钟逐交易日推进。订单仅在回放账户尝试模拟成交。" action={<span className="chip">REPLAY</span>}/>
     <div className="lifecycle-stack">
-      <Panel title="回放会话" extra={<Select aria-label="选择回放会话" placeholder="恢复会话" value={selected||undefined}
+      <Panel title="回放会话" extra={<Select virtual={false} aria-label="选择回放会话" placeholder="恢复会话" value={selected||undefined}
         onChange={value=>{setSelected(value);setOperation(undefined);setTradeSymbol('')}} options={(collection.data??[]).map(r=>({value:r.id,label:`${r.day} · ${r.symbols.join('、')}`}))}/>}>
         {collection.error && <ErrorNote error={collection.error}/>}
         {create.error && <ErrorNote error={create.error}/>}

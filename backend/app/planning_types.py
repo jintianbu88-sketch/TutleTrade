@@ -87,9 +87,9 @@ class WatchPatch(StrictModel):
 class Position(StrictModel):
     symbol: Symbol
     industry: str = Field(min_length=1)
-    capital: Money
-    cost_risk: Money
-    open_risk: Money
+    capital: Annotated[Decimal, Field(ge=0, allow_inf_nan=False)]
+    cost_risk: Annotated[Decimal, Field(ge=0, allow_inf_nan=False)]
+    open_risk: Annotated[Decimal, Field(ge=0, allow_inf_nan=False)]
 
 
 class ReferenceInstrument(StrictModel):

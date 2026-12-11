@@ -253,3 +253,11 @@ def test_expiry_and_late_fill_cannot_reserve_twice(case):
     assert resulting["risk_frozen"] and resulting["quantity"]==100
     assert D(client.get("/api/account/summary").json()["reserved"])==0
     assert reconcile(engine)["differences"]==0
+
+
+def test_internal_projected_risk_preserves_full_decimal_precision():
+    from app.planning_types import Position
+
+    precise="530.253333333333333333333334"
+    row=Position.model_validate({"symbol":"600519","industry":"合成","capital":"4000","cost_risk":"0","open_risk":precise})
+    assert str(row.open_risk)==precise
