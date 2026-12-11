@@ -124,7 +124,8 @@ class SizeResult:
 def initial_stop(entry: Decimal, n: Decimal, config: RiskConfig = RiskConfig()) -> Decimal:
     validate_amount(entry, positive=True)
     validate_amount(n, positive=True)
-    stop = ((entry - config.stop_multiple * n) / config.tick).to_integral_value(rounding=ROUND_FLOOR) * config.tick
+    ticks = ((entry - config.stop_multiple * n) / config.tick).to_integral_value(rounding=ROUND_FLOOR)
+    stop = (ticks * config.tick).quantize(config.tick)
     if not ZERO < stop < entry:
         raise ValueError("Initial stop must be positive and below entry")
     return stop
