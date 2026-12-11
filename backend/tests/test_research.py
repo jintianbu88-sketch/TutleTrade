@@ -1,10 +1,9 @@
 """Synthetic research acceptance data. These rows never enter the development database."""
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from decimal import Decimal
 import csv
 import io
 import json
-from time import perf_counter
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,8 +11,7 @@ from sqlalchemy import create_engine
 
 from app import main
 from app.db import Base
-from app.lifecycle_db import DailySnapshot, TradeRecord
-from app.planning_db import Account, CashEntry
+from app.lifecycle_db import TradeRecord
 from app.research import attribution, core, equity, sampling, service
 from app.research.scope import ResearchScope
 
@@ -27,7 +25,7 @@ def trade(i, pnl, r0="300", **overrides):
             "net_pnl":str(pnl),"frozen_r0":r0,"risk_frozen":bool(r0),"holding_sessions":2,
             "holding_sessions_complete":True,"strategy":"突破","daily_path":{"2026-01-03":"0","2026-01-04":"-100"},
             "max_stop_penetration":"0","first_plan":{"strategy_version":"turtle/v1","tags":["趋势","突破"],
-            "entry_reference":{"industry":"白酒","board":"MAIN"},"profile_id":1,
+            "entry_reference":{"industry":"白酒","board":"MAIN"},"profile_id":1,"market_as_of":"2026-01-02T07:30:00+00:00",
             "market_snapshot":{"date":"2026-01-02","ma20":"20","ma60":"19","atr_ratio":"0.03"}}}|overrides
 
 
@@ -177,7 +175,7 @@ def test_api_scope_export_revision_and_filter(tmp_path,monkeypatch):
 
 
 def test_partial_exit_fees_conserve_all_unit_pnl(case):
-    from tests.test_lifecycle import account, detail, filled, later
+    from tests.test_lifecycle import detail, filled, later
     client, *_=case
     root=filled(client,"research-first",fee="3")
     filled(client,"research-second",quantity=100,price="20.3",fee="2")
@@ -193,3 +191,45 @@ def test_partial_exit_fees_conserve_all_unit_pnl(case):
 
 
 from tests.test_lifecycle import case
+
+
+def test_daily_reconciliation_keeps_unverified_ledger_out_of_nav(case):
+    from tests.test_lifecycle import filled
+    client, _, _, now, _ = case
+    filled(client, "research-open")
+    filled(client, "research-tplus-pending", side="SELL", expected="RECONCILIATION_REQUIRED")
+    now[0] += timedelta(hours=6)
+    response=client.post("/api/jobs/daily-sync")
+    assert response.status_code==200 and not response.json()["complete"], response.text
+    assert response.json()["equity"] is None and response.json()["pending_execution"]
+
+
+def test_intra_book_adjustment_is_not_investment_profit():
+    snapshots=[{"day":"2026-01-02","complete":True,"data":{"equity":"60000"}},
+               {"day":"2026-01-05","complete":True,"data":{"equity":"61000","previous_session":"2026-01-02"}}]
+    flows=[{"id":1,"kind":"CASH_ADJUST","flow_class":"RECONCILIATION","day":"2026-01-05",
+            "occurred_at":"2026-01-05T04:00:00+00:00","amount":"1000"}]
+    result=equity.equity_curve(snapshots,flows,D(60000))
+    assert result["points"][-1]["equity"]==61000
+    assert result["points"][-1]["nav"] is None and result["points"][-1]["cumulative_pnl"] is None
+    assert result["external_flows"][0]["status"]=="unresolved_book_reconciliation"
+
+
+def test_reports_and_exports_use_identical_periods(tmp_path,monkeypatch):
+    from sqlalchemy.orm import Session
+    engine=create_engine(f"sqlite:///{tmp_path/'reports.sqlite'}")
+    Base.metadata.create_all(engine)
+    monkeypatch.setattr(main,"engine",engine)
+    with Session(engine) as db:
+        db.add(ResearchScope(account_id=1,kind="simulation"))
+        for i, day in enumerate(("2026-01-05","2026-02-02"),1):
+            sample=trade(i,960,closed_at=day+"T03:00:00+00:00")
+            db.add(TradeRecord(id=i,symbol=sample["symbol"],status="CLOSED",data=sample))
+        db.commit()
+    client=TestClient(main.app)
+    arguments={"anchor":"2026-01-05"}
+    screen=client.get("/api/reports/weekly",params=arguments).json()
+    report=client.get("/api/export",params={"period":"weekly","metric":"report",**arguments}).json()
+    assert screen==report and report["sample_count"]==1
+    html=client.get("/api/export",params={"metric":"report","format":"html","period":"weekly",**arguments})
+    assert html.status_code==200 and "本期有 1 笔" in html.text

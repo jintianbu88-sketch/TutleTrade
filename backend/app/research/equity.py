@@ -1,6 +1,5 @@
 """Unitized NAV, explicit valuation gaps, and daily risk measures."""
 from datetime import date
-from decimal import Decimal
 from statistics import stdev
 
 from .core import D, ONE, ZERO, average, dec, ratio
@@ -9,6 +8,7 @@ from .core import D, ONE, ZERO, average, dec, ratio
 def equity_curve(snapshots, flows, opening):
     shares = opening if opening and opening > 0 else None
     running_external = ZERO
+    unresolved_reconciliation = False
     previous_nav = None
     previous_day = None
     flow_history, rows = [], []
@@ -20,6 +20,13 @@ def equity_curve(snapshots, flows, opening):
         while index < len(pending) and pending[index]["day"] <= day:
             flow = pending[index]
             delta, before = dec(flow["amount"]), dec(flow.get("equity_before"))
+            if flow.get("flow_class") == "RECONCILIATION":
+                unresolved_reconciliation = True
+                shares = None
+                flow_history.append({**flow, "equity_after": None, "shares_after": None,
+                                     "status": "unresolved_book_reconciliation"})
+                index += 1
+                continue
             before_shares = shares
             nav_at_flow = before / shares if before and shares else None
             after = before + delta if before is not None else None
@@ -35,7 +42,7 @@ def equity_curve(snapshots, flows, opening):
         contiguous = previous_day == calendar_previous if calendar_previous else False
         rows.append(dict(day=day, equity=equity, nav=nav, shares=shares, cash=dec(data.get("cash")),
                          receivables=dec(data.get("receivables")), cumulative_pnl=equity-opening-running_external
-                         if equity is not None and opening is not None else None,
+                         if equity is not None and opening is not None and not unresolved_reconciliation else None,
                          realized_pnl=dec(data.get("realized_pnl")), unrealized_pnl=dec(data.get("unrealized_pnl")),
                          capital=dec(data.get("capital")), open_risk=dec(data.get("open_risk")),
                          cost_risk=dec(data.get("cost_risk")),

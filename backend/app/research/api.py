@@ -171,7 +171,12 @@ def router(get_engine):
                     reasons=core.Counter({"无连续日收益":len(curve["points"])-total})
                 if len(values)*parameters.iterations > 4_000_000:
                     raise HTTPException(422,"计算量超出同步上限，请缩小范围或采样次数")
-                measures=sampling.bootstrap(values,parameters.iterations,parameters.seed,parameters.method,parameters.block)
+                if parameters.series=="daily_return" and parameters.method=="block" and any(
+                    p["daily_return"] is None for p in curve["points"][1:]
+                ):
+                    measures={"status":"noncontiguous_series","interval":None}
+                else:
+                    measures=sampling.bootstrap(values,parameters.iterations,parameters.seed,parameters.method,parameters.block)
                 conditions["resampling"]=parameters.model_dump()
                 warnings.extend(["持仓重叠时优先使用日度收益时间分块重采样", "Bootstrap区间依赖历史样本与抽样假设"])
             case "monte-carlo":
@@ -181,12 +186,17 @@ def router(get_engine):
                 ranked=sorted(accepted,key=lambda row:core.dec(row["net_pnl"]))
                 def brief(t):
                     return {key:t.get(key) for key in ("id","symbol","closed_at","net_pnl")}
-                measures=dict(summary=core.summary(accepted,rs),drawdown=equity.drawdowns(curve["points"]),
+                headline=core.summary(accepted,rs)
+                drawdown=equity.drawdowns(curve["points"])
+                measures=dict(summary=headline,drawdown=drawdown,
                               equity=curve["points"], tail=core.tail(accepted,rs),
                               pyramiding=attribution.group_stats(accepted,rs,"add_count"),
                               execution_quality=attribution.execution_quality(executions,events,trades),
                               largest_win=brief(ranked[-1]) if ranked and core.dec(ranked[-1]["net_pnl"])>0 else None,
                               largest_loss=brief(ranked[0]) if ranked and core.dec(ranked[0]["net_pnl"])<0 else None,
+                              headlines=[f"本期有 {headline['completed']} 笔账本可核对的已完成交易。",
+                                         f"有效 R 样本 {headline['r_count']} 笔；数学期望 {headline['mean_r'] if headline['mean_r'] is not None else '未定义'}。",
+                                         f"最大回撤 {drawdown['maximum'] if drawdown['maximum'] is not None else '无可用净值'}。"],
                               hypotheses=["后续样本检验长尾盈利是否稳定","用样本外数据核对加仓组的选择偏差"])
         return wire(dict(calculation_version=VERSION,data_revision=data.revision,as_of=data.as_of,
                          sample_count=total,excluded_count=sum(reasons.values()),
@@ -236,8 +246,9 @@ def router(get_engine):
 
     @api.get("/export")
     def export(format:Literal["csv","json","html"]="json",
-               metric:Literal["summary","equity","dataset","report"]="report",filters=Depends(arguments)):
-        payload=result(metric,filters)
+               metric:Literal["summary","equity","dataset","report"]="report",
+               period:Literal["weekly","monthly","cumulative"]="cumulative",anchor:date|None=None,filters=Depends(arguments)):
+        payload=result(metric,period_filters(period,anchor,filters) if metric=="report" and period!="cumulative" else filters)
         if format=="json":
             return Response(json.dumps(payload,ensure_ascii=False),media_type="application/json",
                             headers={"Content-Disposition":"attachment; filename=tutle-research.json"})
@@ -248,7 +259,11 @@ def router(get_engine):
             for key,value in payload.items():
                 writer.writerow([key,json.dumps(value,ensure_ascii=False)])
             return Response("\ufeff"+out.getvalue(),media_type="text/csv",headers={"Content-Disposition":"attachment; filename=tutle-research.csv"})
+        headlines = payload["data"].get("headlines", [])
+        rows = "".join("<li>"+escape(item)+"</li>" for item in headlines+payload["warnings"])
+        scope = escape(payload["data_completeness"]["scope"])
         return HTMLResponse("<!doctype html><html lang='zh'><meta charset='utf-8'><title>TutleTrade 研究报告</title>"
                             "<style>body{margin:32px;font-family:system-ui}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>"
-                            "<h1>TutleTrade 研究报告</h1><pre>"+escape(json.dumps(payload,ensure_ascii=False,indent=2))+"</pre></html>")
+                            f"<h1>TutleTrade 研究报告</h1><p>账户类别 {scope} · 有效样本 {payload['sample_count']}</p>"
+                            "<ul>"+rows+"</ul><h2>计算明细</h2><pre>"+escape(json.dumps(payload,ensure_ascii=False,indent=2))+"</pre></html>")
     return api

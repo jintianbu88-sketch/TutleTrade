@@ -5,7 +5,7 @@ from sqlalchemy import select
 
 from . import lifecycle_store as lifecycle
 from .book import BookError, tick_down
-from .lifecycle_db import BookEvent, CorporateAction, DailySnapshot, TradeRecord
+from .lifecycle_db import BookEvent, CorporateAction, DailySnapshot, Execution, TradeRecord
 from .market import SHANGHAI, Adjustment, MarketError
 from .planning_store import audit, instrument, wire
 from .risk import ZERO, atr
@@ -175,7 +175,14 @@ def synchronize(db, day, now, calendar, snapshots):
         if not trade.quantity or mark:
             data["path_value"] = str(trade.cash_pnl + trade.receivable + D(data.get("market_value") or 0))
         snapshot_trades[str(trade.id)] = data
-    complete = all(symbol in marks for symbol in book.active)
+    pending_book = db.scalar(select(Execution.id).where(
+        Execution.status == "RECONCILIATION_REQUIRED",
+        Execution.result["trade_date"].as_string() <= day,
+    ).limit(1))
+    pending_actions = db.scalar(select(CorporateAction.id).where(
+        CorporateAction.status == "PENDING", CorporateAction.data["ex_date"].as_string() <= day,
+    ).limit(1))
+    complete = all(symbol in marks for symbol in book.active) and not (pending_book or pending_actions)
     receivables = sum((trade.receivable for trade in book.trades.values()), ZERO)
     equity = book.cash + receivables + sum((D(data.get("market_value") or 0) for data in snapshot_trades.values()), ZERO) if complete else None
     realized = sum((t.gross_sell - t.realized_basis - (t.total_fees - sum((u.fees for u in t.units), ZERO))
@@ -186,6 +193,7 @@ def synchronize(db, day, now, calendar, snapshots):
 
     payload = wire({"day": day, "cash": book.cash, "receivables": receivables, "equity": equity,
                     "previous_session": max((d for d in calendar if d < day), default=None),
+                    "pending_execution": bool(pending_book), "pending_corporate_action": bool(pending_actions),
                     "realized_pnl": realized, "unrealized_pnl": aggregate("unrealized_pnl"),
                     "capital": aggregate("remaining_basis"), "open_risk": aggregate("open_risk"),
                     "cost_risk": aggregate("cost_risk"),

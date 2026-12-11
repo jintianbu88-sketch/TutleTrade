@@ -52,6 +52,7 @@ class AddRequest(StrictModel):
 
 
 class CashAdjustment(StrictModel):
+    flow_class: Literal["EXTERNAL", "RECONCILIATION"] = "EXTERNAL"
     equity_before: Positive | None = None
     valuation_source: str | None = Field(default=None, min_length=1, max_length=500)
     request_key: str = Field(min_length=1, max_length=150)

@@ -85,6 +85,11 @@ def summary(trades, rs):
                 max_win_r=max(r_wins, default=None), max_loss_r=-max(r_losses) if r_losses else None,
                 max_win_streak=consecutive_wins, max_loss_streak=consecutive_losses,
                 average_holding_days=average([D(t["holding_sessions"]) for t in trades if t.get("holding_sessions_complete")]),
+                r_win_probability=D(len(r_wins))/rn if rn else None,
+                r_loss_probability=D(len(r_losses))/rn if rn else None,
+                mean_win_r=win_r, absolute_mean_loss_r=loss_r,
+                expected_win_contribution=sum(r_wins, ZERO)/rn if rn else None,
+                expected_loss_contribution=sum(r_losses, ZERO)/rn if rn else None,
                 expectancy_decomposed=(sum(r_wins, ZERO) - sum(r_losses, ZERO)) / rn if rn else None,
                 break_even_win_rate=loss_r/(win_r+loss_r) if win_r and loss_r else None)
 
@@ -103,8 +108,13 @@ def excursions(trade, r):
     path = sorted(trade.get("daily_path", {}).items())
     points = [ZERO, *(dec(value)/r0 for _, value in path), r]
     extrema = max(points), min(points)
+    peak = giveback = ZERO
+    for point in points:
+        peak = max(peak, point)
+        if peak:
+            giveback = max(giveback, peak-point)
     return dict(trade_id=trade["id"], path=path, mae_r=extrema[1], mfe_r=extrema[0],
-                final_r=r, giveback_r=extrema[0]-r, capture_rate=r/extrema[0] if extrema[0] else None,
+                final_r=r, giveback_r=giveback, final_giveback_r=extrema[0]-r, capture_rate=r/extrema[0] if extrema[0] else None,
                 stop_penetration_r=dec(trade.get("max_stop_penetration", "0"))/r0,
                 measured_sessions=len(path), peak_observation=points.index(extrema[0]),
                 sessions_to_peak=(min(len(path), points.index(extrema[0]))
@@ -128,7 +138,8 @@ def distribution(rs):
     moments = [v-center for v in values] if values else []
     variance = average([v*v for v in moments])
     return dict(bins=[{"label": label, "count": count} for label, count in zip(BINS, counts)],
-                cumulative=cumulative, quantiles={str(q): percentile(values, q) for q in (0, .05, .25, .5, .75, .95, 1)},
+                cumulative=cumulative, positive_count=sum(v>0 for v in values),
+                negative_count=sum(v<0 for v in values), zero_count=counts[3], quantiles={str(q): percentile(values, q) for q in (0, .05, .25, .5, .75, .95, 1)},
                 skewness=average([v**3 for v in moments])/variance.sqrt()**3 if len(values)>=3 and variance else None,
                 excess_kurtosis=average([v**4 for v in moments])/variance**2-3 if len(values)>=4 and variance else None,
                 extreme_losses=[row for row in cumulative if row["r"] < -2],

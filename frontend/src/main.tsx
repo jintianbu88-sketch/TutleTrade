@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { Alert, ConfigProvider } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
@@ -11,15 +12,18 @@ import { Market } from './market'
 import { Overview } from './overview'
 import { Plans } from './plans'
 import { Settings } from './settings'
-import { Icon, Logo } from './ui'
+import { Icon, Loading, Logo } from './ui'
 import 'antd/dist/reset.css'
 import './styles.css'
+
+const Research = lazy(() => import('./research').then(module => ({ default: module.Research })))
 
 const navigation = [
   { id: 'overview', name: '账户总览' }, { id: 'market', name: '行情与观察池' },
   { id: 'plans', name: '交易计划' }, { id: 'positions', name: '持仓管理' },
   { id: 'executions', name: '成交录入' }, { id: 'trades', name: '交易日志' },
   { id: 'events', name: '风险事件' }, { id: 'settings', name: '风控设置' },
+  { id: 'research', name: '研究中心' },
 ] as const
 
 type View = typeof navigation[number]['id']
@@ -53,9 +57,6 @@ function App() {
         {navigation.map(item => <a href={'#' + item.id} key={item.id} aria-current={view === item.id ? 'page' : undefined}
           onClick={event => { event.preventDefault(); open(item.id) }}><Icon name={item.id} />{item.name}</a>)}
       </nav>
-      <div className="later"><p className="nav-label">后续模块</p>
-        <span><Icon name="study" />统计研究 <small>待开发</small></span>
-      </div>
       <div className="sidebar-footer"><span className="account-mark">研</span><span><strong>本地研究账户</strong><small>仅做多 · 日线</small></span></div>
     </aside>
     <div className="shell">
@@ -72,6 +73,7 @@ function App() {
         {view === 'trades' && <Trades />}
         {view === 'events' && <RiskEvents />}
         {view === 'settings' && <Settings />}
+        {view === 'research' && <Suspense fallback={<Loading />}><Research /></Suspense>}
       </main>
     </div>
   </div>

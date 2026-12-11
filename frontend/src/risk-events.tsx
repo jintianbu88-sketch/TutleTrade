@@ -20,7 +20,7 @@ export function CashBook() {
   const snapshots = useQuery({ queryKey: ['account-snapshots'], queryFn: () => request<AccountSnapshot[]>('/account/snapshots') })
   const client = useQueryClient()
   const [form] = Form.useForm()
-  const adjust = useMutation({ mutationFn: (values: { amount: string; reason: string }) =>
+  const adjust = useMutation({ mutationFn: (values: { amount: string; reason: string; equity_before?: string; valuation_source?: string; flow_class?: 'EXTERNAL' | 'RECONCILIATION' }) =>
     send('/account/cash-flows', 'POST', { ...values, request_key: crypto.randomUUID() }), onSuccess: () => {
     form.resetFields()
     for (const key of ['cash-flows', 'account', 'ledger', 'portfolio']) void client.invalidateQueries({ queryKey: [key] })
@@ -40,8 +40,11 @@ export function CashBook() {
     <Panel title="人工调整流水">
       {adjust.error && <ErrorNote error={adjust.error} />}
       {adjust.isSuccess && <Alert type="success" showIcon title="已保存调整流水" />}
-      <Form form={form} layout="vertical" onFinish={values => adjust.mutate(values)}>
+      <Form form={form} layout="vertical" initialValues={{ flow_class:'EXTERNAL' }} onFinish={values => adjust.mutate(values)}>
+        <Form.Item name="flow_class" label="资金流水性质"><Select options={[{value:'EXTERNAL',label:'外部存取款'},{value:'RECONCILIATION',label:'已确认对账调整'}]}/></Form.Item>
         <Form.Item name="amount" label="调整金额（划出为负）" rules={[{ required: true }]}><InputNumber stringMode /></Form.Item>
+        <Form.Item name="equity_before" label="转账前核验权益"><InputNumber stringMode min="0.01" /></Form.Item>
+        <Form.Item name="valuation_source" label="转账前估值依据"><Input /></Form.Item>
         <Form.Item name="reason" label="调整原因及对账依据" rules={[{ required: true }]}><Input.TextArea /></Form.Item>
         <Button type="primary" htmlType="submit" loading={adjust.isPending}>保存调整流水</Button>
       </Form>

@@ -29,7 +29,7 @@ const paths: Record<string, ReactNode> = {
   plans: <><rect x="4" y="4" width="16" height="17" rx="2"/><path d="M9 4V2h6v2m-7 6h8m-8 4h8m-8 4h5"/></>,
   settings: <><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="white"/><circle cx="16" cy="12" r="2" fill="white"/><circle cx="8" cy="18" r="2" fill="white"/></>,
   book: <><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16m-9 0v10"/></>,
-  study: <><path d="M4 4v16h16M7 15l4-4 3 2 5-6"/></>,
+  research: <><path d="M4 4v16h16M7 15l4-4 3 2 5-6"/></>,
   positions: <><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18m-11 0v9"/></>,
   executions: <><path d="M4 7h14m-4-4 4 4-4 4m6 6H6m4-4-4 4 4 4"/></>,
   trades: <><path d="M5 3h14v18H5zM8 8h8m-8 4h8m-8 4h6"/></>,

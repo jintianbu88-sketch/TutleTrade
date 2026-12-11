@@ -278,9 +278,10 @@ def router(get_engine, get_market):
                 raise HTTPException(422, "现金流前权益与估值依据需同时填写")
             data = {"amount": str(request.amount), "reason": request.reason, "effective_at": now.isoformat(),
                     "equity_before": str(request.equity_before) if request.equity_before is not None else None,
-                    "valuation_source": request.valuation_source}
+                    "valuation_source": request.valuation_source, "flow_class": request.flow_class}
             if original:
-                if any(original.data.get(field) != data[field] for field in ("amount", "reason", "equity_before", "valuation_source")):
+                previous = {"flow_class": "EXTERNAL", **original.data}
+                if any(previous.get(field) != data[field] for field in ("amount","reason","equity_before","valuation_source","flow_class")):
                     raise HTTPException(409, "幂等键已用于其他流水")
                 return original.data
             book = book_store.replay(db)

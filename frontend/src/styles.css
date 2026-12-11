@@ -140,3 +140,10 @@ tr:last-child td { border-bottom: 0; }
 @media (max-width: 760px) {
   .lifecycle-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
 }
+.research-chart { width: 100%; height: 258px; }
+.research-evidence { display: flex; flex-wrap: wrap; gap: 8px 19px; margin-bottom: 10px; font-weight: 650; color: #24466e; }
+.research-scope { color: #1555cb; background: #eaf1ff; }
+.research-raw { background: #f4f7fb; padding: 11px; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 460px; overflow-y: auto; }
+.research-totals { margin-bottom: 0; }
+.research-workspace .ant-tabs-nav { margin-bottom: 0; }
+.group-select { width: 150px; }

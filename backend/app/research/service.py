@@ -25,7 +25,9 @@ def attributes(trade, executions):
     reference = plan.get("entry_reference") or {}
     market = plan.get("market_snapshot") or {}
     entry_day = local_day(trade["opened_at"])
-    timely = market.get("date") and market["date"] < entry_day
+    evidence_time = plan.get("market_as_of")
+    timely = (market.get("date") and market["date"] < entry_day and evidence_time
+              and datetime.fromisoformat(evidence_time) <= datetime.fromisoformat(trade["opened_at"]))
     ma20 = dec(market.get("ma20")) if timely else None
     ma60 = dec(market.get("ma60")) if timely else None
     volatility = dec(market.get("atr_ratio")) if timely else None
@@ -42,7 +44,9 @@ def attributes(trade, executions):
                 holding_period=("≤5日" if days<=5 else "6–20日" if days<=20 else ">20日") if days is not None else None,
                 add_count=trade.get("add_count"), market_regime=regime, market_regime_version="entry-ma20-ma60/v1",
                 entry_month=entry_day[:7], exit_month=exit_day[:7] if exit_day else None,
-                tags=plan.get("tags") or [], rule_compliance=compliant)
+                tags=(plan.get("tags") or []) if not plan.get("plan_created_at")
+                or datetime.fromisoformat(plan["plan_created_at"])<=datetime.fromisoformat(trade["opened_at"]) else [],
+                rule_compliance=compliant)
 
 
 @dataclass
@@ -86,7 +90,8 @@ def read(db, account_id=1):
     for row in execs:
         booked[row["trade_id"]].append(row)
         source = row.get("source","").casefold()
-        if source.startswith(("synthetic","test","backtest")) and scope.kind not in {"test","backtest"}:
+        source_kind = "test" if source.startswith(("synthetic","test")) else "backtest" if source.startswith("backtest") else None
+        if source_kind and scope.kind != source_kind:
             excluded_ids.add(row["trade_id"])
             excluded_symbols.add(row["instrument_id"])
         if row["status"]=="RECONCILIATION_REQUIRED":
@@ -105,7 +110,11 @@ def read(db, account_id=1):
             trade["units"] = wire(book.trades[row.id].units)
         trade["attributes"] = attributes(trade,booked[row.id])
         trade_rows.append(trade)
-    if excluded_symbols and snapshots:
+    foreign_marks = any(
+        str(position.get("market_source") or "").startswith("synthetic") for item in snapshots
+        for position in item["data"].get("positions", {}).values()
+    ) and scope.kind != "test"
+    if (excluded_symbols or foreign_marks) and snapshots:
         # An account-level snapshot cannot be separated into verified and contaminating equity.
         snapshots = [{**item,"complete":False,"data":{} } for item in snapshots]
         flows = [row for row in flows if row["id"] < 0]

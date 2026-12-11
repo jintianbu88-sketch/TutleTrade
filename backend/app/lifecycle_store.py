@@ -83,6 +83,7 @@ def plan_terms(db, fact):
         tags=row.spec.get("tags", []), strategy_version="turtle/v1", stop_multiple=row.spec.get("stop_multiple"),
         add_interval=row.spec.get("add_interval"), max_units=row.spec.get("max_units"),
         trade_id=row.spec.get("lifecycle_trade_id"), market_snapshot=snapshot.get("indicators"),
+        market_as_of=snapshot.get("as_of"), plan_created_at=row.created_at,
         trade_day=row.spec.get("trade_day"), valid_snapshot=bool(snapshot.get("valid")),
     ))
 

@@ -127,7 +127,8 @@ export function Plans({ initialSymbol }: { initialSymbol: string }) {
             <Form.Item name="max_units" label="最大 Unit 数量"><InputNumber min={1} max={4} precision={0} placeholder={String(profile?.parameters.max_units ?? 4)} /></Form.Item>
             <Form.Item name="trade_day" label="指定交易日"><Input type="date" /></Form.Item>
             <Form.Item name="target" label="目标价格（可选）"><InputNumber stringMode min="0.01" step="0.01" /></Form.Item>
-            <Form.Item name="strategy" label="策略标签"><Input maxLength={200} /></Form.Item>
+            <Form.Item name="strategy" label="入场策略"><Input maxLength={200} /></Form.Item>
+            <Form.Item name="tags" label="研究标签"><Select mode="tags" tokenSeparators={[',', '，']} /></Form.Item>
           </div>
           <p className="field-help">风险比例使用小数，例如 0.005 表示 0.50%。留空使用当前风险配置。</p>
           <Form.Item name="entry_reason" label="入场理由"><Input.TextArea rows={2} maxLength={2000} /></Form.Item>

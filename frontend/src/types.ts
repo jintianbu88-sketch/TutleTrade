@@ -24,7 +24,7 @@ export type Watch = {
 export type Spec = {
   symbol: string; entry: string; lifecycle_trade_id?: number; trade_day?: string | null; risk_ratio?: string | null; mode: 'fixed' | 'turtle'
   stop_multiple?: string | null; add_interval?: string | null; max_units?: number | null
-  strategy: string; entry_reason: string; exit_rule: string; target?: string | null
+  strategy: string; tags?: string[]; entry_reason: string; exit_rule: string; target?: string | null
 }
 export type Check = { name: string; current: string | number | null; after: string | number | null; limit: string | number | null; status: 'BLOCK' | 'WARNING' | 'PASS'; reason: string }
 export type Stage = {

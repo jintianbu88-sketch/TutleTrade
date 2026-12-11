@@ -340,7 +340,7 @@ class Book:
             return self.apply_fill(identity, data)
         if kind == "CASH_ADJUST":
             self.flow(identity, None, kind, D(data["amount"]), data["effective_at"], {"reason": data["reason"], "equity_before": data.get("equity_before"),
-                       "valuation_source": data.get("valuation_source")})
+                       "valuation_source": data.get("valuation_source"), "flow_class": data.get("flow_class", "EXTERNAL")})
             return
         if kind == "PLAN_END":
             key = f"plan:{data['plan_id']}"

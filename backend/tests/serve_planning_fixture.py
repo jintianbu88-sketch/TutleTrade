@@ -24,7 +24,9 @@ def main():
         planning_store.now_utc = lambda: NOW
         with planning_store.write(app_main.engine, planning_store.now_utc) as (db, _):
             seed(db)
-        app_main.app.dependency_overrides[app_main.market_service] = market_dependency(app_main.engine, provider, lambda: NOW)
+        dependency = market_dependency(app_main.engine, provider, lambda: NOW)
+        app_main.app.dependency_overrides[app_main.market_service] = dependency
+        app_main.app.dependency_overrides[app_main.lifecycle_market_service] = dependency
         uvicorn.run(app_main.app, host="127.0.0.1", port=8766, access_log=False)
 
 
