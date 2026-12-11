@@ -1,12 +1,12 @@
 from datetime import date
 from decimal import Decimal
 import logging
+from urllib.parse import urlsplit
 
 import httpx
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
-from urllib.parse import urlsplit
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError

@@ -242,11 +242,13 @@ def router(get_engine, get_market):
             industries = {}
             for entry in balance.positions + balance.reservations:
                 industries[entry.industry] = industries.get(entry.industry, ZERO) + entry.open_risk
+            actual = sum((item.open_risk for item in balance.positions), ZERO)
+            planned = sum((item.open_risk for item in balance.reservations), ZERO)
+            limit = balance.equity * profile.portfolio_risk
             return store.wire({
                 "complete": balance.complete, "equity": balance.equity, "cash_reserved": balance.reserved,
-                "position_risk": sum((item.open_risk for item in balance.positions), ZERO),
-                "planned_risk": sum((item.open_risk for item in balance.reservations), ZERO),
-                "portfolio_limit": balance.equity * profile.portfolio_risk,
+                "position_risk": actual, "planned_risk": planned, "portfolio_limit": limit,
+                "portfolio_utilization": (actual + planned) / limit if limit and balance.complete else None,
                 "industry_limit": balance.equity * profile.industry_risk, "industry_risk": industries,
             })
 

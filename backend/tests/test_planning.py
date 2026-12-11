@@ -143,6 +143,7 @@ def test_lot_fees_slippage_and_turtle_caps(scenario):
     assert client.post("/api/risk/profiles", json={"parameters": params.model_dump(mode="json"), "reason": "fees"}).status_code == 201
     fee = client.post("/api/plans/calculate", json=SPEC).json()
     assert D(fee["risk"]) > D(base["risk"])
+    assert D(fee["per_share_risk"]) == D(fee["risk"]) / fee["shares"]
     assert D(fee["buy_fee"]) + D(fee["sell_fee"]) + D(fee["slippage"]) == D(fee["risk"]) - D(base["risk"])
 
 
@@ -208,3 +209,16 @@ def test_watchlist_and_provider_failure(scenario):
     assert client.delete(f"/api/watchlist/{created['id']}").status_code == 204
     provider.failure = True
     assert client.get("/api/market/600519/bars").status_code == 502
+
+
+def test_add_path_can_reduce_to_one_lot(scenario):
+    client, engine, _, now = scenario
+    profile(client)
+    with planning_store.write(engine, lambda: now[0]) as (db, _):
+        db.get(Account, 1).cash = "6500"
+    result = client.post("/api/plans/calculate", json=SPEC).json()
+    assert result["shares"] == 200 and result["valid"]
+    stage = result["add_path"][0]
+    assert stage["quantity"] == 100 and stage["total_shares"] == 300
+    assert D(stage["cash"]) <= 6500
+    assert all(check["status"] == "PASS" for check in stage["checks"])

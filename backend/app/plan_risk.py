@@ -229,7 +229,8 @@ def calculate(spec: PlanSpec, ledger: Ledger, profile: Profile, security: Securi
         _, buy_fee = buy(profile.fees, spec.entry, first.shares)
         _, sell_fee = exit_value(profile.fees, first.stop, first.shares)
         result.update(
-            shares=first.shares, stop=first.stop, per_share_risk=spec.entry - first.stop,
+            shares=first.shares, stop=first.stop, stop_distance=spec.entry - first.stop,
+            per_share_risk=first.planned_risk / first.shares if first.shares else None,
             notional=first.notional, cash_required=first.cash_required, risk=first.planned_risk,
             buy_fee=buy_fee, sell_fee=sell_fee, turtle_unit=first.turtle_unit,
             slippage=(spec.entry + first.stop) * first.shares * profile.fees.slippage,
