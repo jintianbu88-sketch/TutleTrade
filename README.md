@@ -69,3 +69,14 @@ Playwright 测试需要已启动的后端，也可指定系统 Chromium，例如
 
 - [产品需求](docs/PRD.md) · [风控规则](docs/RISK_RULES.md) · [设计决策](docs/DECISIONS.md)
 - [数据模型](docs/DATA_SCHEMA.md) · [API](docs/API_SPEC.md) · [路线图](docs/ROADMAP.md)
+
+## 同花顺行情源
+
+后端从密钥管理器读取 `HITHINK_FINANCE_API_KEY`。在云端环境设置中配置该密钥并授权 HTTPS 域名 `fuyao.aicubes.cn`，然后重启后端。AKShare 仍为默认源。通过 `provider=hithink` 选择单次请求，或设置 `MARKET_PROVIDER=hithink` 切换默认源。
+
+```bash
+curl -fsS 'http://127.0.0.1:8765/api/market/bars?symbol=600519&start=2024-01-02&end=2024-01-10&adjustment=raw&provider=hithink'
+curl -fsS 'http://127.0.0.1:8765/api/market/calendar?provider=hithink'
+```
+
+同花顺交易日历覆盖上海时区过去一年至当天。响应标注数据源，两家供应商的缓存分别存储。[同花顺 Financial API](https://github.com/Hithink-Tech-Org/Financial-API)

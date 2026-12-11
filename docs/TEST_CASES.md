@@ -12,3 +12,7 @@
 - AKShare 1.20.76 已安装并检查签名。日线使用 `stock_zh_a_hist_em(symbol, period, start_date, end_date, adjust)`，`adjust` 分别为 `""`、`qfq`、`hfq`。日历使用 `calendar_trade_date_hist_sina()`。
 - 云端对 `push2his.eastmoney.com` 三种日线请求及 `finance.sina.com.cn` 日历请求均返回 `ProxyError: Tunnel connection failed: 403 Forbidden`。真实探测退出码为 1。未取得真实行情、复权对照或交易日历样本。对实际 FastAPI 行情及日历路径请求得到 HTTP 502。
 - 复验需要在运行网络策略中允许上述两个 HTTPS 主机，再运行 `python -m scripts.check_market`。本地单元测试的行情数据均为合成数据。
+
+## 同花顺接入验证
+
+依据官方 REST 接口契约，用合成响应验证 A 股日线参数、复权映射、上海时区边界、Decimal 精度、交易日历、错误处理及路由缓存。云端对 `fuyao.aicubes.cn` 的无密钥 HTTPS 探测返回 `CONNECT tunnel failed, response 403`，因此认证和真实数据尚待网络放行后验证。

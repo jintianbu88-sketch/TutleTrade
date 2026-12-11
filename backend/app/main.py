@@ -2,14 +2,17 @@ from datetime import date
 from decimal import Decimal
 import logging
 
+import httpx
+
 from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from .config import settings
+from .config import ProviderName, settings
 from .db import MarketCache, engine
+from .hithink import HithinkProvider
 from .market import Adjustment, AKShareProvider, BarSnapshot, CalendarSnapshot, MarketError, MarketService
 from .risk import Exposure, FeeConfig, RiskConfig, SizeResult, size_position
 
@@ -17,9 +20,17 @@ app = FastAPI(title="TutleTrade", version="1.0.0")
 logger = logging.getLogger(__name__)
 
 
-def market_service():
+def market_service(provider: ProviderName | None = None):
+    config = settings()
     with Session(engine) as session:
-        yield MarketService(AKShareProvider(), session, settings().market_cache_seconds)
+        if (provider or config.market_provider) == "akshare":
+            yield MarketService(AKShareProvider(), session, config.market_cache_seconds)
+        else:
+            key = config.hithink_finance_api_key
+            if key is None or not key.get_secret_value().strip():
+                raise HTTPException(503, "Hithink market data credentials are not configured")
+            with httpx.Client() as client:
+                yield MarketService(HithinkProvider(client, key.get_secret_value()), session, config.market_cache_seconds)
 
 
 @app.get("/api/health")
