@@ -6,6 +6,8 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from . import planning_store as store
+from .lifecycle_db import BookCashFlow
+from .lifecycle_store import end_plan
 from .market import SHANGHAI, Adjustment, MarketError, MarketService
 from .plan_risk import calculate
 from .planning_db import Audit, CashEntry, Instrument, Plan, Reservation, RiskProfile, WatchItem
@@ -43,8 +45,11 @@ def router(get_engine, get_market):
     @api.get("/account/ledger")
     def cash_ledger():
         with transaction() as (db, _):
-            return [store.fields(row, "id", "kind", "amount", "created_at")
-                    for row in db.scalars(select(CashEntry).order_by(CashEntry.id.desc()))]
+            opening = [store.fields(row, "id", "kind", "amount", "created_at")
+                       for row in db.scalars(select(CashEntry).order_by(CashEntry.id.desc()))]
+            movements = [{"id": -row.event_id, "kind": row.kind, "amount": row.amount, "created_at": row.occurred_at}
+                         for row in db.scalars(select(BookCashFlow).order_by(BookCashFlow.event_id.desc()))]
+            return movements + opening
 
     @api.get("/instruments/search")
     def search(q: str = Query(default="", max_length=100)):
@@ -188,7 +193,7 @@ def router(get_engine, get_market):
         inputs = market_inputs(market, spec.symbol, spec.trade_day) if requires_market else None
         with transaction() as (db, now):
             row = store.get_plan(db, identity)
-            if row.revision != request.revision or row.status not in {"DRAFT", "VALIDATED"}:
+            if row.spec.get("lifecycle_trade_id") or row.revision != request.revision or row.status not in {"DRAFT", "VALIDATED"}:
                 raise HTTPException(409, "计划已变更或不可编辑，请刷新")
             version, profile = current_profile(db)
             store.instrument(db, spec.symbol, persist=True)
@@ -207,6 +212,8 @@ def router(get_engine, get_market):
     def validate(identity: int, market: MarketService = Depends(get_market)):
         with Session(get_engine()) as db:
             row = store.get_plan(db, identity)
+            if row.spec.get("lifecycle_trade_id"):
+                raise HTTPException(409, "请通过持仓管理重新计算加仓计划")
             revision = row.revision
             spec = PlanSpec.model_validate(row.spec)
         inputs = market_inputs(market, spec.symbol, spec.trade_day)
@@ -225,8 +232,9 @@ def router(get_engine, get_market):
             row = store.get_plan(db, identity)
             if row.status == "CANCELLED":
                 return store.plan_view(row)
-            if row.status not in {"DRAFT", "VALIDATED"}:
+            if row.status not in {"DRAFT", "VALIDATED", "PARTIALLY_FILLED"}:
                 raise HTTPException(409, "当前状态不可取消")
+            end_plan(db, row, now)
             db.execute(delete(Reservation).where(Reservation.plan_id == identity))
             row.status = "CANCELLED"
             row.revision += 1
@@ -268,9 +276,11 @@ def router(get_engine, get_market):
                               reason=request.reason, created_at=now.isoformat())
             db.add(row)
             db.flush()
-            for plan in db.scalars(select(Plan).where(Plan.status == "VALIDATED")):
+            for plan in list(db.scalars(select(Plan).where(Plan.status.in_(["VALIDATED", "PARTIALLY_FILLED"])))):
+                partial = plan.status == "PARTIALLY_FILLED"
+                end_plan(db, plan, now)
                 db.execute(delete(Reservation).where(Reservation.plan_id == plan.id))
-                plan.status = "DRAFT"
+                plan.status = "CANCELLED" if partial or plan.spec.get("lifecycle_trade_id") else "DRAFT"
                 plan.revision += 1
                 plan.updated_at = now.isoformat()
                 store.audit(db, "REQUIRE_REVALIDATION", "plan", plan.id, {"active_profile_id": row.id}, now)

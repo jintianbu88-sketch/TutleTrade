@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     database_url: str = "sqlite:///./tutletrade.sqlite"
+    daily_sync_enabled: bool = True
     market_provider: ProviderName = "akshare"
     hithink_finance_api_key: SecretStr | None = None
     market_cache_seconds: int = Field(default=900, gt=0)

@@ -4,8 +4,8 @@ from decimal import Decimal
 
 from fastapi import HTTPException
 from fastapi.encoders import jsonable_encoder
-from sqlalchemy import delete, select, text
-from sqlalchemy.orm import Session
+from sqlalchemy import delete, func, select, text
+from sqlalchemy.orm import Session, object_session
 
 from .market import SHANGHAI
 from .plan_risk import Ledger, Security
@@ -47,8 +47,12 @@ def initialize(db, now):
 
 
 def expiry(db, now):
-    active = db.scalars(select(Plan).where(Plan.status == "VALIDATED", Plan.expires_at <= now.isoformat()))
-    for plan in active:
+    from .lifecycle_store import end_plan
+
+    active = db.scalars(select(Plan).where(Plan.status.in_(["VALIDATED", "PARTIALLY_FILLED"]),
+                                           Plan.expires_at <= now.isoformat()))
+    for plan in list(active):
+        end_plan(db, plan, now)
         db.execute(delete(Reservation).where(Reservation.plan_id == plan.id))
         plan.status = "EXPIRED"
         plan.revision += 1
@@ -97,8 +101,16 @@ def ledger(db, excluding=None):
 
 
 def plan_view(row):
-    return fields(row, "id", "symbol", "profile_id", "status", "revision", "spec", "profile_snapshot",
-                  "validation_snapshot", "expires_at", "created_at", "updated_at")
+    from .lifecycle_db import Execution
+
+    db = object_session(row)
+    reservation = db.get(Reservation, row.id)
+    filled = db.scalar(select(func.sum(Execution.fact["quantity"].as_integer())).where(
+        Execution.status == "BOOKED", Execution.fact["side"].as_string() == "BUY",
+        Execution.fact["plan_id"].as_integer() == row.id))
+    return {**fields(row, "id", "symbol", "profile_id", "status", "revision", "spec", "profile_snapshot",
+                     "validation_snapshot", "expires_at", "created_at", "updated_at"),
+            "reserved_cash": reservation.cash if reservation else "0", "filled_quantity": filled or 0}
 
 
 def get_plan(db, identity):

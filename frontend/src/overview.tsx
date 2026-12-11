@@ -5,7 +5,7 @@ import { fixed, money, pct, time } from './format'
 import type { Account, Ledger, Plan, Portfolio } from './types'
 import { Empty, ErrorNote, Header, Icon, Loading, Panel } from './ui'
 
-export const planStatus = { DRAFT: '草稿', VALIDATED: '已校验', CANCELLED: '已取消', EXPIRED: '已过期' }
+export const planStatus = { DRAFT: '草稿', VALIDATED: '已校验', PARTIALLY_FILLED: '部分成交', FILLED: '已成交', CANCELLED: '已取消', EXPIRED: '已过期' }
 
 export function Overview({ go }: { go: (view: 'plans' | 'market') => void }) {
   const account = useQuery({ refetchInterval: 30000, queryKey: ['account'], queryFn: () => request<Account>('/account/summary') })
@@ -22,7 +22,7 @@ export function Overview({ go }: { go: (view: 'plans' | 'market') => void }) {
     {account.isPending && <Loading />}
     <div className="summary-grid">
       <article className="summary-card equity"><span className="summary-icon"><Icon name="wallet" /></span><div>账户权益</div>
-        <strong>{money(data?.equity)}</strong><small>人民币 · 实验账户</small></article>
+        <strong>{money(data?.equity)}</strong><small>{data && !data.complete ? '最近可用权益 · 风险待核对' : '人民币 · 实验账户'}</small></article>
       <article className="summary-card"><span className="summary-icon"><Icon name="overview" /></span><div>可用资金</div>
         <strong>{money(data?.available)}</strong><small>冻结资金 {money(data?.frozen)}</small></article>
       <article className="summary-card"><span className="summary-icon"><Icon name="plans" /></span><div>计划预占</div>

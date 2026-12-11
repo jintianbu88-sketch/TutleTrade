@@ -22,7 +22,7 @@ export type Watch = {
   tags: string[]; note: string; created_at: string
 }
 export type Spec = {
-  symbol: string; entry: string; trade_day?: string | null; risk_ratio?: string | null; mode: 'fixed' | 'turtle'
+  symbol: string; entry: string; lifecycle_trade_id?: number; trade_day?: string | null; risk_ratio?: string | null; mode: 'fixed' | 'turtle'
   stop_multiple?: string | null; add_interval?: string | null; max_units?: number | null
   strategy: string; entry_reason: string; exit_rule: string; target?: string | null
 }
@@ -41,7 +41,8 @@ export type Calculation = {
   indicators: Partial<Metrics>; instrument: Instrument
 }
 export type Plan = {
-  id: number; symbol: string; status: 'DRAFT' | 'VALIDATED' | 'CANCELLED' | 'EXPIRED'
+  id: number; symbol: string; status: 'DRAFT' | 'VALIDATED' | 'CANCELLED' | 'EXPIRED' | 'PARTIALLY_FILLED' | 'FILLED'
+  reserved_cash: string; filled_quantity: number
   revision: number; profile_id: number; spec: Spec; profile_snapshot: Parameters
   validation_snapshot: Calculation | null; expires_at: string | null
 }

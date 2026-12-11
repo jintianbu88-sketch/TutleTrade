@@ -4,6 +4,9 @@ import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-quer
 import { createRoot } from 'react-dom/client'
 import { create } from 'zustand'
 import { checkHealth } from './api'
+import { Executions } from './executions'
+import { Positions, Trades } from './positions'
+import { RiskEvents } from './risk-events'
 import { Market } from './market'
 import { Overview } from './overview'
 import { Plans } from './plans'
@@ -14,7 +17,9 @@ import './styles.css'
 
 const navigation = [
   { id: 'overview', name: '账户总览' }, { id: 'market', name: '行情与观察池' },
-  { id: 'plans', name: '交易计划' }, { id: 'settings', name: '风控设置' },
+  { id: 'plans', name: '交易计划' }, { id: 'positions', name: '持仓管理' },
+  { id: 'executions', name: '成交录入' }, { id: 'trades', name: '交易日志' },
+  { id: 'events', name: '风险事件' }, { id: 'settings', name: '风控设置' },
 ] as const
 
 type View = typeof navigation[number]['id']
@@ -49,7 +54,6 @@ function App() {
           onClick={event => { event.preventDefault(); open(item.id) }}><Icon name={item.id} />{item.name}</a>)}
       </nav>
       <div className="later"><p className="nav-label">后续模块</p>
-        <span><Icon name="book" />持仓管理 <small>待开发</small></span>
         <span><Icon name="study" />统计研究 <small>待开发</small></span>
       </div>
       <div className="sidebar-footer"><span className="account-mark">研</span><span><strong>本地研究账户</strong><small>仅做多 · 日线</small></span></div>
@@ -63,6 +67,10 @@ function App() {
         {view === 'overview' && <Overview go={open} />}
         {view === 'market' && <Market onPlan={code => open('plans', code)} />}
         {view === 'plans' && <Plans key={symbol} initialSymbol={symbol} />}
+        {view === 'positions' && <Positions onExecution={() => open('executions')} />}
+        {view === 'executions' && <Executions />}
+        {view === 'trades' && <Trades />}
+        {view === 'events' && <RiskEvents />}
         {view === 'settings' && <Settings />}
       </main>
     </div>

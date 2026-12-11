@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from datetime import date
 from decimal import Decimal
 import logging
@@ -5,6 +6,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from apscheduler.schedulers.background import BackgroundScheduler
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -15,11 +17,27 @@ from sqlalchemy.orm import Session
 from .config import ProviderName, settings
 from .db import MarketCache, engine
 from .hithink import HithinkProvider
-from .market import Adjustment, AKShareProvider, BarSnapshot, CalendarSnapshot, MarketError, MarketService
+from .lifecycle_api import router as lifecycle_router, run_daily
+from .market import SHANGHAI, Adjustment, AKShareProvider, BarSnapshot, CalendarSnapshot, MarketError, MarketService
 from .planning_api import router as planning_router
 from .risk import Exposure, FeeConfig, RiskConfig, SizeResult, size_position
 
-app = FastAPI(title="TutleTrade", version="1.0.0")
+@asynccontextmanager
+async def lifespan(_):
+    scheduler = None
+    if settings().daily_sync_enabled:
+        scheduler = BackgroundScheduler(timezone=SHANGHAI)
+        scheduler.add_job(scheduled_daily, "cron", day_of_week="mon-fri", hour=15, minute="15,45",
+                          max_instances=1, coalesce=True)
+        scheduler.start()
+    try:
+        yield
+    finally:
+        if scheduler is not None:
+            scheduler.shutdown(wait=False)
+
+
+app = FastAPI(title="TutleTrade", version="1.0.0", lifespan=lifespan)
 logger = logging.getLogger(__name__)
 
 
@@ -33,7 +51,7 @@ async def guard_local_browser_writes(request: Request, call_next):
     return await call_next(request)
 
 
-def market_service(provider: ProviderName | None = None):
+def market_connection(provider, *, optional=False):
     config = settings()
     with Session(engine) as session:
         if (provider or config.market_provider) == "akshare":
@@ -41,9 +59,26 @@ def market_service(provider: ProviderName | None = None):
         else:
             key = config.hithink_finance_api_key
             if key is None or not key.get_secret_value().strip():
+                if optional:
+                    yield None
+                    return
                 raise HTTPException(503, "Hithink market data credentials are not configured")
             with httpx.Client() as client:
                 yield MarketService(HithinkProvider(client, key.get_secret_value()), session, config.market_cache_seconds)
+
+
+def market_service(provider: ProviderName | None = None):
+    yield from market_connection(provider)
+
+
+def lifecycle_market_service(provider: ProviderName | None = None):
+    yield from market_connection(provider, optional=True)
+
+
+def scheduled_daily():
+    for market in lifecycle_market_service():
+        report = run_daily(engine, market)
+        logger.info("Daily book synchronization %s: %s", report["day"], report["status"])
 
 
 @app.get("/api/health")
@@ -105,3 +140,5 @@ def size(request: SizeRequest) -> SizeResult:
 
 # Resolve the engine at request time for isolated test databases.
 app.include_router(planning_router(lambda: engine, market_service))
+
+app.include_router(lifecycle_router(lambda: engine, lifecycle_market_service))

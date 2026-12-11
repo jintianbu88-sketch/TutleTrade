@@ -2,6 +2,7 @@ from alembic import context
 
 from app.db import Base, engine
 import app.planning_db  # Register planning tables for migration checks.
+import app.lifecycle_db  # Register lifecycle tables.
 
 
 if context.is_offline_mode():

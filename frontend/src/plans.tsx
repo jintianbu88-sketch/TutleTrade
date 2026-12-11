@@ -102,7 +102,8 @@ export function Plans({ initialSymbol }: { initialSymbol: string }) {
       ? { path: '/plans/' + selected.id, method: 'PATCH', value: { ...spec, revision: selected.revision } }
       : { path: '/plans', method: 'POST', value: spec })
   }
-  const editable = !selected || ['DRAFT', 'VALIDATED'].includes(selected.status)
+  const editable = !selected || (!selected.spec.lifecycle_trade_id && ['DRAFT', 'VALIDATED'].includes(selected.status))
+  const remainingCancelable = selected && ['VALIDATED', 'PARTIALLY_FILLED'].includes(selected.status) && !editable
   return <>
     <Header title="交易计划" description="输入交易设想，核对头寸、止损和可用风险额度。"
       action={<Button icon={<Icon name="plus" />} onClick={() => select()}>新建草稿</Button>} />
@@ -139,15 +140,20 @@ export function Plans({ initialSymbol }: { initialSymbol: string }) {
             onClick={() => update.mutate({ path: `/plans/${selected.id}/validate`, method: 'POST' })}>{selected.status === 'VALIDATED' ? '重新校验' : '确认计划'}</Button>}
           {selected && <Button danger disabled={update.isPending} onClick={() => update.mutate({ path: `/plans/${selected.id}/cancel`, method: 'POST' })}>取消计划</Button>}
         </div>}
+        {remainingCancelable && <Button danger disabled={update.isPending} onClick={() => update.mutate({
+          path: `/plans/${selected.id}/cancel`, method: 'POST',
+        })}>取消剩余计划</Button>}
       </Panel>
-      <CalculationPanel result={result} />
+      {selected?.spec.lifecycle_trade_id ? <Panel title="海龟加仓计划">
+        <p>关联交易 #{selected.spec.lifecycle_trade_id}</p><p>已成交 {shares(selected.filled_quantity)} 股 · 当前预占 {money(selected.reserved_cash)}</p>
+      </Panel> : <CalculationPanel result={result} />}
       <Panel title="已保存计划" className="wide">
         {listing.error ? <ErrorNote error={listing.error} /> : listing.isPending ? <Loading /> : listing.data.length === 0 ? <Empty>暂无已保存计划</Empty> :
           <div className="table-wrap"><table><thead><tr><th>计划</th><th>入场价格</th><th>交易日</th><th>配置版本</th><th>状态</th><th>预占资金</th></tr></thead>
             <tbody>{listing.data.map(plan => <tr key={plan.id}><td><Button type="link" onClick={() => select(plan)}>{plan.symbol} · #{plan.id}</Button></td>
               <td>{money(plan.spec.entry)}</td><td>{plan.spec.trade_day ?? '—'}</td><td>v{plan.profile_id}</td>
               <td><span className={'state ' + plan.status.toLowerCase()}>{planStatus[plan.status]}</span></td>
-              <td>{plan.status === 'VALIDATED' ? money(plan.validation_snapshot?.cash_required) : money(0)}</td></tr>)}</tbody>
+              <td>{money(plan.reserved_cash)}</td></tr>)}</tbody>
           </table></div>}
       </Panel>
     </div>
