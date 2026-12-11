@@ -19,12 +19,15 @@ class Bar:
     high: Decimal
     low: Decimal
     close: Decimal
+    volume: Decimal | None = None
 
     def __post_init__(self):
         for value in (self.open, self.high, self.low, self.close):
             validate_amount(value, positive=True)
         if not self.low <= min(self.open, self.close) <= max(self.open, self.close) <= self.high:
             raise ValueError("Inconsistent OHLC")
+        if self.volume is not None:
+            validate_amount(self.volume)
 
 
 def atr(bars: Sequence[Bar], *, completed_through: date, period: int = 20, lookback: int = 250) -> Decimal:
@@ -145,6 +148,7 @@ def size_position(
     config: RiskConfig = RiskConfig(),
     fees: FeeConfig = FeeConfig(),
     exposure: Exposure = Exposure(),
+    share_ceiling: int | None = None,
 ) -> SizeResult:
     validate_amount(cash)
     unit = turtle_unit(equity, n)
@@ -178,6 +182,8 @@ def size_position(
     # Both outlay and stop loss are nondecreasing for whole lots.
     low = 0
     high = int(max(ZERO, allowed_cash) // (buy_price * config.lot))
+    if share_ceiling is not None:
+        high = min(high, max(0, share_ceiling) // config.lot)
     while low < high:
         candidate = (low + high + 1) // 2
         outlay, risk = estimate(candidate * config.lot)

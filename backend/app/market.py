@@ -53,6 +53,7 @@ class AKShareProvider:
                 high=Decimal(str(row["最高"])),
                 low=Decimal(str(row["最低"])),
                 close=Decimal(str(row["收盘"])),
+                volume=Decimal(str(row["成交量"])) * 100 if "成交量" in row else None,
             )
             for row in frame.to_dict("records")
         ]
@@ -129,7 +130,7 @@ class MarketService:
         end = min(end, completed_through)
         if start > end:
             raise ValueError("Requested range has no completed days")
-        key = json.dumps([self.provider.name, "daily", symbol, adjustment, start.isoformat(), end.isoformat()])
+        key = json.dumps([self.provider.name, "daily-v2", symbol, adjustment, start.isoformat(), end.isoformat()])
         cached = self._read(key, now)
         if cached is not None:
             return BarSnapshot.model_validate_json(cached)

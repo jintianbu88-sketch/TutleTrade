@@ -65,6 +65,7 @@ class HithinkProvider:
                 high=Decimal(str(item["high_price"])),
                 low=Decimal(str(item["low_price"])),
                 close=Decimal(str(item["close_price"])),
+                volume=Decimal(str(item["volume"])) if item.get("volume") is not None else None,
             )
             for item in items
         ]
