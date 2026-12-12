@@ -13,7 +13,7 @@ cd TutleTrade
 ./scripts/start.sh
 ```
 
-访问 <http://127.0.0.1:8000>。运行 `./scripts/stop.sh` 停止，也可双击三个 `.command` 文件。个人数据默认存于 `~/Library/Application Support/TutleTrade/`。首次使用详见 [用户手册](docs/USER_GUIDE.md)，交付状态详见 [最终验收报告](docs/FINAL_ACCEPTANCE_REPORT.md)。
+访问 <http://127.0.0.1:8000>。运行 `./scripts/stop.sh` 停止，也可双击三个 `.command` 文件。个人数据默认存于 `~/Library/Application Support/TutleTrade/`。首次使用请看[简明使用说明](docs/QUICKSTART.md)，更多操作见 [用户手册](docs/USER_GUIDE.md)，交付状态详见 [最终验收报告](docs/FINAL_ACCEPTANCE_REPORT.md)。
 
 ## 开发环境安装
 
