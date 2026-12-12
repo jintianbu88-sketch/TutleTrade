@@ -1,0 +1,30 @@
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+*.sqlite*
+*.db
+*.db-*
+node_modules/
+dist/
+playwright-report/
+test-results/
+
+# Local account workspaces and backup bundles
+*.sqlite.accounts/
+*.sqlite.backups/
+*.replays.sqlite
+*.initializing
+.coverage
+
+# Local installation state, backups and launch logs are normally outside the checkout.
+.env.*
+!.env.example
+!**/.env.example
+.tutle-local/
+backups/
+logs/
+exports/
+runtime/
+*.bak
+*.log

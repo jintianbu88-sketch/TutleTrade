@@ -1,0 +1,95 @@
+name: Candidate acceptance
+
+on:
+  push:
+    branches: [main, 'release/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CI: 'true'
+      TUTLE_RESEARCH_KIND: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Backend and incremental migration
+        working-directory: backend
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt
+          export DATABASE_URL="sqlite:///${RUNNER_TEMP}/linux-ci.sqlite"
+          .venv/bin/alembic upgrade 0004
+          .venv/bin/alembic upgrade head
+          .venv/bin/alembic check
+          .venv/bin/python -m pytest -q
+      - name: Frontend tests and production build
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test
+          npm run build
+          npx playwright install --with-deps chromium
+          npm run test:e2e
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Record actual environment and verify requested architecture
+        run: |
+          sw_vers
+          uname -m
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          python3.12 --version
+          node --version
+      - name: Install and verify loopback production service
+        env:
+          TUTLETRADE_NO_BROWSER: '1'
+        run: |
+          install_dir="$RUNNER_TEMP/TutleTrade Source With Spaces"
+          mkdir -p "$install_dir"
+          git archive HEAD | tar -x -C "$install_dir"
+          cd "$install_dir"
+          export TUTLETRADE_HOME="$RUNNER_TEMP/TutleTrade Data With Spaces"
+          export TUTLETRADE_PORT=18765
+          export DAILY_SYNC_ENABLED=false
+          ./scripts/setup.sh
+          trap './scripts/stop.sh' EXIT
+          ./scripts/start.sh
+          curl --fail --silent http://127.0.0.1:18765/api/health
+          curl --fail --silent http://127.0.0.1:18765/ | grep -q TutleTrade
+          if ./scripts/start.sh; then exit 1; fi
+          ./scripts/doctor.sh --json
+          ./scripts/stop.sh
+          bundle=$(./scripts/backup.sh)
+          ./scripts/restore.sh "$bundle"
